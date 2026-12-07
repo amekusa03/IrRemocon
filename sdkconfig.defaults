@@ -1,0 +1,23 @@
+# ── ターゲット ────────────────────────────────────────────────
+CONFIG_IDF_TARGET="esp32c6"
+
+# ── WiFi (idf.py menuconfig → "IR Remocon Configuration" で変更) ──
+CONFIG_WIFI_SSID="your_ssid"
+CONFIG_WIFI_PASSWORD="your_password"
+
+# ── Flash サイズ ──────────────────────────────────────────────
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# ── ログレベル ────────────────────────────────────────────────
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# ── HTTP サーバー ─────────────────────────────────────────────
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+
+# ── FreeRTOS ──────────────────────────────────────────────────
+CONFIG_FREERTOS_HZ=1000
+
+# ── NVS ──────────────────────────────────────────────────────
+CONFIG_NVS_ASSERT_ERROR_CHECK=n

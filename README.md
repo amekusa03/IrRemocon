@@ -1,0 +1,162 @@
+# ESP32-C6 IR Remocon (REGZA 対応)
+
+> 📌 **Status: Idea / Planning（構想・設計中）**  
+> 🤝 **Contributors Wanted!（実装してくれる方を募集中です）**
+>
+> アイデアと仕様書のみ公開しています。Pull Request（コードの提案）やFork（自由な実装）を大歓迎します！  
+> ※ リポジトリ内の `main/` 以下には初期プロトタイプ／ひな形コードを含めていますが、実機検証や機能実装は未完了の設計段階です。タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
+
+ESP32-C6 + 2SC1815 + 赤外線LED で REGZA テレビを WiFi 経由でコントロールするプロジェクトです。  
+ESP-IDF v5.x を使用します。
+
+詳細は回路仕様書 [spec.md](spec.md) もあわせてご覧ください。
+
+---
+
+## ハードウェア構成
+
+| パーツ | 仕様 |
+|--------|------|
+| MCU | ESP32-C6 開発ボード |
+| トランジスタ | 2SC1815 (NPN) |
+| 電流制限抵抗 | 18Ω (3V3 → LED → 抵抗 → コレクタ) |
+| ベース抵抗 | 470Ω (GPIO0 → ベース) |
+| 赤外線 LED | 940nm, 5mm or 3mm |
+
+### 回路
+
+```
+[ ESP32-C6 3V3 ] ──────── [赤外線LED(+)] → [18Ω] → C(2SC1815)
+[ ESP32-C6 GPIO0] ─ [470Ω] → B(2SC1815)
+[ ESP32-C6 GND ] ────────────────────── E(2SC1815) → GND
+```
+
+> GPIO0 は ESP32-C6 のブートモードピンも兼ねます。  
+> フラッシュ書き込み時は LOW に引かれるため、**書き込み中は赤外線が発光します**が問題ありません。  
+> 気になる場合は GPIO4 等に変更し `ir_transmit.h` の `IR_TX_GPIO` を書き換えてください。
+
+---
+
+## ビルド & フラッシュ
+
+```bash
+# ESP-IDF 環境を有効化 (インストール済みの場合)
+. $HOME/esp/esp-idf/export.sh
+
+# ターゲット設定 (初回のみ)
+idf.py set-target esp32c6
+
+# WiFi SSID / パスワードを設定
+idf.py menuconfig
+# → "IR Remocon Configuration" → SSID / Password を入力
+
+# ビルド & 書き込み
+idf.py build flash monitor
+```
+
+---
+
+## HTTP API
+
+ESP32-C6 が WiFi に接続すると、シリアルモニタに IP アドレスが表示されます。
+
+### Web UI
+
+ブラウザで `http://<ESP32_IP>/` を開くとリモコン UI が表示されます。
+
+### REST API
+
+| メソッド | パス | 説明 |
+|----------|------|------|
+| `GET` | `/` | Web UI |
+| `POST` | `/send?cmd=<name>` | コマンドを NEC 送信 |
+| `POST` | `/send_raw` | JSON で生パルス送信 |
+| `GET` | `/commands` | 利用可能コマンド一覧 |
+
+#### コマンド送信例
+
+```bash
+curl -X POST "http://192.168.1.100/send?cmd=power"
+curl -X POST "http://192.168.1.100/send?cmd=vol_up"
+curl -X POST "http://192.168.1.100/send?cmd=ch3"
+```
+
+#### RAW 送信例 (μs 単位の mark/space 交互配列)
+
+```bash
+curl -X POST "http://192.168.1.100/send_raw" \
+  -H "Content-Type: application/json" \
+  -d '{"pattern":[9000,4500,562,562,562,1687,...]}'
+```
+
+---
+
+## 利用可能コマンド一覧
+
+| コマンド名 | 機能 |
+|-----------|------|
+| `power` | 電源 ON/OFF |
+| `vol_up` / `vol_down` | 音量+ / 音量- |
+| `mute` | ミュート |
+| `ch_up` / `ch_down` | チャンネル+ / - |
+| `ch0` ～ `ch9` | チャンネル直接指定 |
+| `input` | 入力切替 |
+| `home` | ホーム画面 |
+| `up` / `down` / `left` / `right` | カーソル |
+| `enter` | 決定 |
+| `back` | 戻る |
+| `epg` | 番組表 |
+| `info` | 番組情報 |
+| `zoom` | ズーム / 画面サイズ |
+| `sleep` | スリープタイマー |
+
+---
+
+## コードのカスタマイズ
+
+### GPIO 変更
+
+`main/ir_transmit.h` の `IR_TX_GPIO` を変更してください。
+
+```c
+#define IR_TX_GPIO   4   // GPIO4 に変更する場合
+```
+
+### コマンドコード調整
+
+REGZA のコードは機種によって異なります。  
+実機でコードが合わない場合は `main/regza_codes.h` の `REGZA_CMD_*` を修正してください。  
+学習リモコンや rtl_433 / flipper zero などで実際のパルスを取得し、`/send_raw` API で確認できます。
+
+---
+
+## ファイル構成
+
+```
+IrRemocon/
+├── CMakeLists.txt          # プロジェクト CMake
+├── LICENSE                 # MIT ライセンス
+├── sdkconfig.defaults      # デフォルト設定
+├── spec.md                 # 回路仕様書
+├── README.md               # このファイル
+└── main/
+    ├── CMakeLists.txt      # コンポーネント CMake
+    ├── Kconfig.projbuild   # menuconfig 定義
+    ├── main.c              # エントリポイント / WiFi 初期化
+    ├── ir_transmit.h/.c    # RMT ドライバ (NEC / AEHA / RAW)
+    ├── regza_codes.h/.c    # REGZA コマンドコード定義
+    └── http_server.h/.c    # HTTP サーバー / Web UI
+```
+
+---
+
+## コントリビュート (Contributing)
+
+Pull Request、Issue での提案、Fork による自由な実装を歓迎します。  
+まずは [Issues](https://github.com/amekusa03/IrRemocon/issues) の `good first issue` や `help wanted` ラベルが付いたタスクをご覧ください。
+
+---
+
+## ライセンス (License)
+
+[MIT License](LICENSE)

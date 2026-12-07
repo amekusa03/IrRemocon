@@ -1,0 +1,15 @@
+menu "IR Remocon Configuration"
+
+    config WIFI_SSID
+        string "WiFi SSID"
+        default "myssid"
+        help
+            接続先 WiFi アクセスポイントの SSID を入力してください。
+
+    config WIFI_PASSWORD
+        string "WiFi Password"
+        default "mypassword"
+        help
+            WiFi パスワードを入力してください。
+
+endmenu
