@@ -6,7 +6,7 @@
 > アイデアと仕様書のみ公開しています。Pull Request（コードの提案）やFork（自由な実装）を大歓迎します！  
 > ※ リポジトリ内の `main/` 以下には初期プロトタイプ／ひな形コードを含めていますが、実機検証や機能実装は未完了の設計段階です。タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
 
-ESP32-C6 + 2SC1815 + 赤外線LED で REGZA テレビを WiFi 経由でコントロールするプロジェクトです。  
+ESP32-C6 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで、REGZA テレビの操作および**他のリモコンの赤外線信号を学習・再送信**できる Wi-Fi 学習リモコンプロジェクトです。  
 ESP-IDF v5.x を使用します。
 
 詳細は回路仕様書 [spec.md](spec.md) もあわせてご覧ください。
@@ -22,17 +22,26 @@ ESP-IDF v5.x を使用します。
 | 電流制限抵抗 | 18Ω (3V3 → LED → 抵抗 → コレクタ) |
 | ベース抵抗 | 470Ω (GPIO5 → ベース) |
 | 赤外線 LED | 940nm, 5mm or 3mm |
+| 赤外線受信モジュール | 38kHz / 3.3V 対応品 (TSOP38238 / PL-IRM2161 等) → GPIO0 |
+| パスコン | 0.1μF (受信モジュール VCC–GND 間) |
 
 ### 回路
 
 ```
+[送信側]
 [ ESP32-C6 3V3 ] ──────── [赤外線LED(+)] → [18Ω] → C(2SC1815)
 [ ESP32-C6 GPIO5] ─ [470Ω] → B(2SC1815)
 [ ESP32-C6 GND ] ────────────────────── E(2SC1815) → GND
+
+[受信側（学習用）]
+[ ESP32-C6 3V3 ] ──┬────────────────── VCC (IR受信モジュール)
+                [0.1μF]
+[ ESP32-C6 GND ] ──┴────────────────── GND (IR受信モジュール)
+[ ESP32-C6 GPIO0] ←─────────────────── OUT (IR受信モジュール)
 ```
 
-> デフォルトの送信ピンは `GPIO5` です（`main/ir_transmit.h` の `IR_TX_GPIO` で設定）。  
-> 別ピンに変更したい場合は `main/ir_transmit.h` の `IR_TX_GPIO` を書き換えてください（GPIO8 / GPIO9 は ESP32-C6 のブートモード用 strapping pin のため避けることを推奨します）。
+> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO0`（`IR_RX_GPIO` 予定）です。  
+> 別ピンに変更したい場合は `IR_TX_GPIO` 等を書き換えてください（`GPIO8` / `GPIO9` は ESP32-C6 のブートモード用 strapping pin、`GPIO12` / `GPIO13` は USB-JTAG 用ピンのため避けることを推奨します）。
 
 ---
 
@@ -65,12 +74,15 @@ ESP32-C6 が WiFi に接続すると、シリアルモニタに IP アドレス�
 
 ### REST API
 
-| メソッド | パス | 説明 |
-|----------|------|------|
-| `GET` | `/` | Web UI |
-| `POST` | `/send?cmd=<name>` | コマンドを NEC 送信 |
-| `POST` | `/send_raw` | JSON で生パルス送信 |
-| `GET` | `/commands` | 利用可能コマンド一覧 |
+| メソッド | パス | 状態 | 説明 |
+|----------|------|------|------|
+| `GET` | `/` | 実装済み(雛形) | Web UI |
+| `POST` | `/send?cmd=<name>` | 実装済み(雛形) | コマンド送信（REGZA NEC / 将来的に学習済みコマンドにも対応予定） |
+| `POST` | `/send_raw` | 実装済み(雛形) | JSON で生パルス送信 |
+| `GET` | `/commands` | 実装済み(雛形) | 利用可能コマンド一覧 |
+| `POST` | `/learn?name=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し NVS へ保存（RAW/デコード結果を返却） |
+| `GET` | `/learned` | 構想・未実装 | 学習済みコマンド一覧を取得 |
+| `DELETE` | `/learned?name=<name>` | 構想・未実装 | 学習済みコマンドを削除 |
 
 #### コマンド送信例
 
@@ -143,6 +155,8 @@ IrRemocon/
     ├── Kconfig.projbuild   # menuconfig 定義
     ├── main.c              # エントリポイント / WiFi 初期化
     ├── ir_transmit.h/.c    # RMT ドライバ (NEC / AEHA / RAW)
+    ├── ir_receive.h/.c     # (予定) RMT RX 学習キャプチャ / デコード
+    ├── ir_storage.h/.c     # (予定) 学習済み信号の NVS 永続化
     ├── regza_codes.h/.c    # REGZA コマンドコード定義
     └── http_server.h/.c    # HTTP サーバー / Web UI
 ```
