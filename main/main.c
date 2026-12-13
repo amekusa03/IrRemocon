@@ -5,7 +5,7 @@
  * 起動フロー:
  *   1. NVS 初期化
  *   2. WiFi Station 接続 (SSID / PASS は menuconfig または sdkconfig.defaults)
- *   3. IR RMT 初期化 (GPIO0)
+ *   3. IR RMT 初期化 (IR_TX_GPIO / GPIO5)
  *   4. HTTP サーバー起動
  *   5. IP アドレスをシリアルへ出力
  */
@@ -146,7 +146,7 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
-    /* IR 送信初期化 (GPIO0) */
+    /* IR 送信初期化 (IR_TX_GPIO / GPIO5) */
     ir_tx_init();
 
     /* WiFi 接続 */

@@ -6,7 +6,7 @@
  * @brief IR送信モジュール (RMT使用)
  *
  * NEC / AEHA 両プロトコル対応
- * GPIO0 に 38kHz キャリアで変調して送信する
+ * GPIO5 (IR_TX_GPIO) に 38kHz キャリアで変調して送信する
  */
 
 #define IR_TX_GPIO      5          /* 赤外線LED制御GPIO */
