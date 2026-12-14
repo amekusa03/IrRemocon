@@ -1,6 +1,6 @@
 /*
  * ir_transmit.c
- * ESP32-C6 RMT ドライバを使った赤外線送信実装
+ * ESP32-S3 RMT ドライバを使った赤外線送信実装
  *
  * NEC / AEHA / RAW プロトコル対応
  * ESP-IDF v5.x の新しい RMT API (rmt_new_tx_channel 等) を使用する

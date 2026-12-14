@@ -1,6 +1,6 @@
 /*
  * main.c
- * ESP32-C6 赤外線リモコン (WiFi HTTP API)
+ * ESP32-S3 赤外線リモコン (WiFi HTTP API)
  *
  * 起動フロー:
  *   1. NVS 初期化

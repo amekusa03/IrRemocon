@@ -1,13 +1,13 @@
 # ── ターゲット ────────────────────────────────────────────────
-CONFIG_IDF_TARGET="esp32c6"
+CONFIG_IDF_TARGET="esp32s3"
 
 # ── WiFi (idf.py menuconfig → "IR Remocon Configuration" で変更) ──
 CONFIG_WIFI_SSID="your_ssid"
 CONFIG_WIFI_PASSWORD="your_password"
 
-# ── Flash サイズ ──────────────────────────────────────────────
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+# ── Flash サイズ (ESP-Matter 用に 8MB 以上推奨) ────────────────
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
 
 # ── ログレベル ────────────────────────────────────────────────
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y

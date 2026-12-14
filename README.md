@@ -1,4 +1,4 @@
-# ESP32 Matter IR Bridge (Google Home 対応 / 学習リモコン)
+# ESP32-S3 Matter IR Bridge (Google Home 対応 / 学習リモコン)
 
 > 📌 **Status: Idea / Planning（構想・設計中）**  
 > 🤝 **Contributors Wanted!（実装してくれる方を募集中です）**
@@ -6,7 +6,7 @@
 > アイデアと仕様書のみ公開しています。Pull Request（コードの提案）やFork（自由な実装）を大歓迎します！  
 > ※ リポジトリ内の `main/` 以下には ESP-Matter 移行前の**初期 HTTP + RMT TX 雛形コード**を含めています。現在は **ESP-Matter Bridge 化・IR 学習・物理リモコン受信によるステータス同期** への設計刷新を進めており、タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
 
-ESP32-C6 / ESP32-S3 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで構成する、**Google Home 対応 ESP-Matter 赤外線学習ブリッジ**プロジェクトです。  
+ESP32-S3 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで構成する、**Google Home 対応 ESP-Matter 赤外線学習ブリッジ**プロジェクトです。  
 ESP-IDF v5.x + ESP-Matter SDK を使用します。
 
 詳細は回路仕様書 [spec.md](spec.md) もあわせてご覧ください。
@@ -30,7 +30,7 @@ ESP-IDF v5.x + ESP-Matter SDK を使用します。
 
 ```mermaid
 flowchart LR
-    GH["Google Home / 音声操作"] <-->|"Matter over Wi-Fi\n(Bridge + Bridged Endpoints)"| ESP["ESP32-C6 / ESP32-S3\n(ESP-Matter + Web UI)"]
+    GH["Google Home / 音声操作"] <-->|"Matter over Wi-Fi\n(Bridge + Bridged Endpoints)"| ESP["ESP32-S3\n(ESP-Matter + Web UI)"]
     Web["スマホ / PC ブラウザ"] <-->|"HTTP Web UI\n(学習 / デバイス設定 / 同期)"| ESP
     ESP -->|"GPIO5 (RMT TX) + 2SC1815"| LED["赤外線 LED (OSI5LA7WA1B)"]
     LED -->|"IR 送信"| TV["テレビ / 照明 / 家電"]
@@ -44,7 +44,7 @@ flowchart LR
 
 | パーツ | 仕様 |
 |--------|------|
-| MCU | ESP32-C6 または ESP32-S3 開発ボード（**Matter + Web UI 共存のため Flash 8MB 以上推奨**） |
+| MCU | ESP32-S3 開発ボード（**Matter + Web UI 共存のため Flash 8MB 以上・PSRAM 搭載品推奨**） |
 | トランジスタ | 2SC1815 (NPN) |
 | 電流制限抵抗 | 18Ω (1/4W以上、3V3 → LED → 抵抗 → コレクタ) |
 | ベース抵抗 | 470Ω (1/4W、GPIO5 → ベース) |
@@ -68,7 +68,7 @@ flowchart LR
 ```
 
 > デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO1`（`IR_RX_GPIO` 予定）です。  
-> `GPIO5`・`GPIO1` は ESP32-C6 / ESP32-S3 のどちらでもブート用 strapping pin や USB 機能と競合しない安全なピンです（S3 では `GPIO0` がブートモードピンのため避けています）。  
+> ESP32-S3 では `GPIO0` がブートモード用 strapping pin（LOW でダウンロードモード）を兼ねるため、起動干渉を避けて `GPIO5`・`GPIO1` を採用しています（`GPIO3`, `GPIO19/20`, `GPIO45/46` 等も避けています）。  
 > 複数台作る場合、2台目以降の子機は受信モジュールとパスコンを省略し、送信専用構成にすることも可能です。
 
 ---
@@ -100,9 +100,8 @@ flowchart LR
 # ESP-IDF 環境を有効化 (インストール済みの場合)
 . $HOME/esp/esp-idf/export.sh
 
-# ターゲット設定 (ESP32-C6 または ESP32-S3)
-idf.py set-target esp32c6
-# idf.py set-target esp32s3
+# ターゲット設定 (ESP32-S3)
+idf.py set-target esp32s3
 
 # WiFi SSID / パスワードを設定
 idf.py menuconfig
@@ -116,7 +115,7 @@ idf.py build flash monitor
 
 ## HTTP API
 
-ESP32-C6 が WiFi に接続すると、シリアルモニタに IP アドレスが表示されます。
+ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレスが表示されます。
 
 ### Web UI
 
