@@ -126,21 +126,38 @@ ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレス�
 | メソッド | パス | 状態 | 説明 |
 |----------|------|------|------|
 | `GET` | `/` | 実装済み(雛形) | Web UI（学習・Bridged デバイス設定 UI へ拡張予定） |
-| `POST` | `/send?cmd=<name>` | 実装済み(雛形) | コマンド送信（REGZA NEC / 学習済みコマンド対応予定） |
-| `POST` | `/send_raw` | 実装済み(雛形) | JSON で生パルス送信 |
-| `GET` | `/commands` | 実装済み(雛形) | 利用可能コマンド一覧 |
-| `POST` | `/learn?name=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し NVS へ保存 |
-| `GET` | `/learned` | 構想・未実装 | 学習済みコマンド・設定一覧を取得（他機同期用エクスポート含む） |
+| `POST` | `/send?dev=<id>&cmd=<name>` | 拡張予定 | 指定デバイスのコマンドを送信（`dev` 省略時は `regza` 等のデフォルト機。登録済みの `tx_ch` を自動選択） |
+| `POST` | `/send_raw` | 実装済み(雛形) | JSON で生パルス送信（複数 LED 系統時は `"tx_ch": 0/1` 等も指定予定） |
+| `GET` | `/commands` | 実装済み(雛形) | プリセットコマンド一覧 |
+| `POST` | `/learn?dev=<id>&cmd=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し、`dev`/`cmd` に紐付けて NVS へ保存 |
+| `GET` | `/learned` | 構想・未実装 | 学習済みデバイス・コマンド一覧を取得（他機同期用エクスポート含む） |
 | `POST` | `/learned/import` | 構想・未実装 | 他機で学習した JSON データを一括インポート（複数台共有用） |
-| `DELETE` | `/learned?name=<name>` | 構想・未実装 | 学習済みコマンドを削除 |
-| `POST` / `DELETE` | `/devices` | 構想・未実装 | Matter Bridged Endpoint（名前・デバイス種別・ON/OFF コマンド紐付け）の作成・削除・一覧 |
+| `DELETE` | `/learned?dev=<id>&cmd=<name>` | 構想・未実装 | 指定デバイスの学習済みコマンドを削除（`cmd` 省略時はデバイスごと削除） |
+| `GET` / `POST` / `DELETE` | `/devices` | 構想・未実装 | Matter Bridged Endpoint（`dev`, 表示名, デバイス種別, `tx_ch`, ON/OFF/トグル設定）の取得・作成・削除 |
 
-#### コマンド送信例
+#### コマンド送信例（複数デバイス対応）
 
 ```bash
-curl -X POST "http://192.168.1.100/send?cmd=power"
-curl -X POST "http://192.168.1.100/send?cmd=vol_up"
-curl -X POST "http://192.168.1.100/send?cmd=ch3"
+# 照明 1・照明 2（学習済みコマンド）
+curl -X POST "http://192.168.1.100/send?dev=light1&cmd=on"
+curl -X POST "http://192.168.1.100/send?dev=light2&cmd=toggle"
+
+# REGZA テレビ（プリセット / 学習済みコマンド）
+curl -X POST "http://192.168.1.100/send?dev=regza&cmd=power"
+curl -X POST "http://192.168.1.100/send?dev=regza&cmd=vol_up"
+curl -X POST "http://192.168.1.100/send?dev=regza&cmd=ch3"
+```
+
+#### デバイス登録 & 学習例（構想）
+
+```bash
+# 1. Matter Bridged デバイスとして照明 1 を登録（例: On/Off Light, TX チャンネル 0）
+curl -X POST "http://192.168.1.100/devices" \
+  -H "Content-Type: application/json" \
+  -d '{"dev":"light1","name":"リビング照明1","type":"on_off_light","tx_ch":0}'
+
+# 2. 物理リモコンを受信させて light1 のトグル電源信号を学習
+curl -X POST "http://192.168.1.100/learn?dev=light1&cmd=toggle"
 ```
 
 #### RAW 送信例 (μs 単位の mark/space 交互配列)
@@ -153,7 +170,9 @@ curl -X POST "http://192.168.1.100/send_raw" \
 
 ---
 
-## 利用可能コマンド一覧
+## プリセットコマンド一覧（REGZA 向け初期定義）
+
+> ※ `light1` 等の学習済みデバイスでは `on` / `off` / `toggle` など任意のコマンド名を自由に割り当てられます。以下は現行プロトタイプに組み込み済みの REGZA 用プリセット一覧です。
 
 | コマンド名 | 機能 |
 |-----------|------|
