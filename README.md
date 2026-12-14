@@ -1,15 +1,42 @@
-# ESP32-C6 IR Remocon (REGZA 対応)
+# ESP32 Matter IR Bridge (Google Home 対応 / 学習リモコン)
 
 > 📌 **Status: Idea / Planning（構想・設計中）**  
 > 🤝 **Contributors Wanted!（実装してくれる方を募集中です）**
 >
 > アイデアと仕様書のみ公開しています。Pull Request（コードの提案）やFork（自由な実装）を大歓迎します！  
-> ※ リポジトリ内の `main/` 以下には初期プロトタイプ／ひな形コードを含めていますが、実機検証や機能実装は未完了の設計段階です。タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
+> ※ リポジトリ内の `main/` 以下には ESP-Matter 移行前の**初期 HTTP + RMT TX 雛形コード**を含めています。現在は **ESP-Matter Bridge 化・IR 学習・物理リモコン受信によるステータス同期** への設計刷新を進めており、タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
 
-ESP32-C6 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで、REGZA テレビの操作および**他のリモコンの赤外線信号を学習・再送信**できる Wi-Fi 学習リモコンプロジェクトです。  
-ESP-IDF v5.x を使用します。
+ESP32-C6 / ESP32-S3 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで構成する、**Google Home 対応 ESP-Matter 赤外線学習ブリッジ**プロジェクトです。  
+ESP-IDF v5.x + ESP-Matter SDK を使用します。
 
 詳細は回路仕様書 [spec.md](spec.md) もあわせてご覧ください。
+
+---
+
+## コンセプト・主な機能（構想）
+
+1. **ESP-Matter Bridge（案A: 動的 Bridged Endpoints）で Google Home 連携**
+   - 本体を Matter Bridge（Aggregator）として動作させ、学習・登録した家電（テレビ、照明、扇風機、エアコン等）を **Bridged Device** として Google Home に公開します。
+   - 「OK Google、テレビをつけて」「照明を消して」といった音声操作・Google Home アプリからの操作で赤外線を送信します。
+2. **Matter + 学習用 HTTP Web UI の共存**
+   - 同一 Wi-Fi 上で軽量 HTTP サーバーも同時稼働させ、ブラウザからリモコン信号の学習（`PL-IRM1838B` でキャプチャ）、Bridged デバイスの作成・コマンド割当、RAW テスト送信を行えます。
+3. **物理リモコン受信による ON/OFF ステータス反転・同期**
+   - 通常待機中に赤外線受信モジュールで空間の赤外線を常時待ち受けます。
+   - 学習済みデバイスの物理リモコンから ON/OFF（トグル含む）信号を受信すると、Matter 側の `OnOff` ステータスを反転・更新し、**Google Home 上の電源表示も自動同期**します（自機送信直後の自己エコーはマスクして誤反転を防止）。
+4. **複数台運用（1台学習 ＋ 他デバイスへ Wi-Fi 共有）**
+   - 受信モジュールを載せた親機（1台）で学習したデータを、JSON エクスポート／インポートで他の送信専用子機（受信回路省略可）へ Wi-Fi 経由で共有できる構成を想定しています。
+
+### システム構成イメージ
+
+```mermaid
+flowchart LR
+    GH["Google Home / 音声操作"] <-->|"Matter over Wi-Fi\n(Bridge + Bridged Endpoints)"| ESP["ESP32-C6 / ESP32-S3\n(ESP-Matter + Web UI)"]
+    Web["スマホ / PC ブラウザ"] <-->|"HTTP Web UI\n(学習 / デバイス設定 / 同期)"| ESP
+    ESP -->|"GPIO5 (RMT TX) + 2SC1815"| LED["赤外線 LED (OSI5LA7WA1B)"]
+    LED -->|"IR 送信"| TV["テレビ / 照明 / 家電"]
+    REM["物理リモコン"] -->|"IR 受信 (学習 & 常時待受)"| RX["赤外線受信 (PL-IRM1838B)"]
+    RX -->|"GPIO1 (RMT RX)\n一致時に ON/OFF 反転"| ESP
+```
 
 ---
 
@@ -17,42 +44,65 @@ ESP-IDF v5.x を使用します。
 
 | パーツ | 仕様 |
 |--------|------|
-| MCU | ESP32-C6 開発ボード |
+| MCU | ESP32-C6 または ESP32-S3 開発ボード（**Matter + Web UI 共存のため Flash 8MB 以上推奨**） |
 | トランジスタ | 2SC1815 (NPN) |
-| 電流制限抵抗 | 18Ω (3V3 → LED → 抵抗 → コレクタ) |
-| ベース抵抗 | 470Ω (GPIO5 → ベース) |
-| 赤外線 LED | 940nm, 5mm or 3mm |
-| 赤外線受信モジュール | 38kHz / 3.3V 対応品 (TSOP38238 / PL-IRM2161 等) → GPIO0 |
-| パスコン | 0.1μF (受信モジュール VCC–GND 間) |
+| 電流制限抵抗 | 18Ω (1/4W以上、3V3 → LED → 抵抗 → コレクタ) |
+| ベース抵抗 | 470Ω (1/4W、GPIO5 → ベース) |
+| 赤外線 LED | 940nm, 5mm or 3mm（例: 広角フラット型 `OSI5LA7WA1B` 等） |
+| 赤外線受信モジュール | 38kHz / 3.3V 対応品（例: `PL-IRM1838B`, `TSOP38238` 等）→ `GPIO1` |
+| パスコン | 0.1μF 積層セラミックコンデンサ（受信モジュール VCC–GND 間） |
 
 ### 回路
 
 ```
 [送信側]
-[ ESP32-C6 3V3 ] ──────── [赤外線LED(+)] → [18Ω] → C(2SC1815)
-[ ESP32-C6 GPIO5] ─ [470Ω] → B(2SC1815)
-[ ESP32-C6 GND ] ────────────────────── E(2SC1815) → GND
+[ ESP32 3V3 ] ────────── [赤外線LED(+)] → [18Ω] → C(2SC1815)
+[ ESP32 GPIO5] ── [470Ω] → B(2SC1815)
+[ ESP32 GND ] ────────────────────────── E(2SC1815) → GND
 
-[受信側（学習用）]
-[ ESP32-C6 3V3 ] ──┬────────────────── VCC (IR受信モジュール)
-                [0.1μF]
-[ ESP32-C6 GND ] ──┴────────────────── GND (IR受信モジュール)
-[ ESP32-C6 GPIO0] ←─────────────────── OUT (IR受信モジュール)
+[受信側（学習 & ステータス同期用）]
+[ ESP32 3V3 ] ──┬────────────────────── VCC (PL-IRM1838B)
+             [0.1μF]
+[ ESP32 GND ] ──┴────────────────────── GND (PL-IRM1838B)
+[ ESP32 GPIO1] ←─────────────────────── OUT (PL-IRM1838B)
 ```
 
-> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO0`（`IR_RX_GPIO` 予定）です。  
-> 別ピンに変更したい場合は `IR_TX_GPIO` 等を書き換えてください（`GPIO8` / `GPIO9` は ESP32-C6 のブートモード用 strapping pin、`GPIO12` / `GPIO13` は USB-JTAG 用ピンのため避けることを推奨します）。
+> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO1`（`IR_RX_GPIO` 予定）です。  
+> `GPIO5`・`GPIO1` は ESP32-C6 / ESP32-S3 のどちらでもブート用 strapping pin や USB 機能と競合しない安全なピンです（S3 では `GPIO0` がブートモードピンのため避けています）。  
+> 複数台作る場合、2台目以降の子機は受信モジュールとパスコンを省略し、送信専用構成にすることも可能です。
 
 ---
 
-## ビルド & フラッシュ
+## Matter デバイス設計 & ステータス同期仕様（構想）
+
+### Bridged Endpoints（案A: Matter Bridge）
+- **Node / Root**: Matter Aggregator（Bridge）として Google Home へコミッショニング（BLE + Wi-Fi）
+- **Bridged Devices（学習・登録した家電ごとに動的生成）**:
+  - **On/Off Plug-in Unit / On/Off Light**: 照明・扇風機・電源トグル系リモコン
+  - **Basic Video Player**: テレビ（REGZA 等）の電源・音量・チャンネル・再生制御
+  - **Thermostat**（将来拡張）: エアコン等の温度・運転モード制御
+
+### 物理リモコン受信時のステータス反転・同期フロー
+1. 通常待機中、RMT RX（`GPIO1`）で 38kHz 復調信号を常時受信します。
+2. 受信パルスを学習済みコマンド（NEC / AEHA / RAW 近似マッチ）と照合します。
+3. 登録済み Bridged デバイスの電源トグル（または ON / OFF）コマンドに一致した場合：
+   - **トグル型コマンド**: 該当 Endpoint の Matter `OnOff` 属性値を反転（`!current`）し、Matter 側へレポート通知
+   - **ON/OFF 個別コード**: 一致した種別に応じて `true` / `false` へ更新（またはトグル設定なら反転）
+4. **自己エコー防止**: 自機から IR 送信中および送信完了後 100〜200ms の間は RX 受信結果を破棄し、二重反転を防ぎます。
+
+---
+
+## ビルド & フラッシュ（現行プロトタイプ）
+
+> ※ 現在は ESP-Matter 移行前の単体 HTTP 雛形用手順です（ESP-Matter 移行後は `esp-matter` 環境読込および 8MB パーティション設定へ更新予定）。
 
 ```bash
 # ESP-IDF 環境を有効化 (インストール済みの場合)
 . $HOME/esp/esp-idf/export.sh
 
-# ターゲット設定 (初回のみ)
+# ターゲット設定 (ESP32-C6 または ESP32-S3)
 idf.py set-target esp32c6
+# idf.py set-target esp32s3
 
 # WiFi SSID / パスワードを設定
 idf.py menuconfig
@@ -76,13 +126,15 @@ ESP32-C6 が WiFi に接続すると、シリアルモニタに IP アドレス�
 
 | メソッド | パス | 状態 | 説明 |
 |----------|------|------|------|
-| `GET` | `/` | 実装済み(雛形) | Web UI |
-| `POST` | `/send?cmd=<name>` | 実装済み(雛形) | コマンド送信（REGZA NEC / 将来的に学習済みコマンドにも対応予定） |
+| `GET` | `/` | 実装済み(雛形) | Web UI（学習・Bridged デバイス設定 UI へ拡張予定） |
+| `POST` | `/send?cmd=<name>` | 実装済み(雛形) | コマンド送信（REGZA NEC / 学習済みコマンド対応予定） |
 | `POST` | `/send_raw` | 実装済み(雛形) | JSON で生パルス送信 |
 | `GET` | `/commands` | 実装済み(雛形) | 利用可能コマンド一覧 |
-| `POST` | `/learn?name=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し NVS へ保存（RAW/デコード結果を返却） |
-| `GET` | `/learned` | 構想・未実装 | 学習済みコマンド一覧を取得 |
+| `POST` | `/learn?name=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し NVS へ保存 |
+| `GET` | `/learned` | 構想・未実装 | 学習済みコマンド・設定一覧を取得（他機同期用エクスポート含む） |
+| `POST` | `/learned/import` | 構想・未実装 | 他機で学習した JSON データを一括インポート（複数台共有用） |
 | `DELETE` | `/learned?name=<name>` | 構想・未実装 | 学習済みコマンドを削除 |
+| `POST` / `DELETE` | `/devices` | 構想・未実装 | Matter Bridged Endpoint（名前・デバイス種別・ON/OFF コマンド紐付け）の作成・削除・一覧 |
 
 #### コマンド送信例
 
@@ -154,11 +206,12 @@ IrRemocon/
     ├── CMakeLists.txt      # コンポーネント CMake
     ├── Kconfig.projbuild   # menuconfig 定義
     ├── main.c              # エントリポイント / WiFi 初期化
+    ├── matter_bridge.h/.cpp # (予定) ESP-Matter Bridge / 動的 Bridged Endpoints
     ├── ir_transmit.h/.c    # RMT ドライバ (NEC / AEHA / RAW)
-    ├── ir_receive.h/.c     # (予定) RMT RX 学習キャプチャ / デコード
-    ├── ir_storage.h/.c     # (予定) 学習済み信号の NVS 永続化
-    ├── regza_codes.h/.c    # REGZA コマンドコード定義
-    └── http_server.h/.c    # HTTP サーバー / Web UI
+    ├── ir_receive.h/.c     # (予定) RMT RX 学習キャプチャ・常時待受・デコード
+    ├── ir_storage.h/.c     # (予定) 学習済み信号 & Bridged 設定の NVS 永続化
+    ├── regza_codes.h/.c    # REGZA コマンドコード定義（プリセット）
+    └── http_server.h/.c    # HTTP サーバー / 学習・設定 Web UI
 ```
 
 ---
