@@ -44,7 +44,7 @@ flowchart LR
 
 | パーツ | 仕様 |
 |--------|------|
-| MCU | ESP32-S3 開発ボード（**Matter + Web UI 共存のため Flash 8MB 以上・PSRAM 搭載品推奨**） |
+| MCU | ESP32-S3 開発ボード（例: **ESP32-S3 Super Mini / Flash 4MB**。Matter + Web UI 共存時は OTA 無効の 4MB シングルアプリ構成・CHIP Shell 無効化で最適化。8MB 品なら OTA も可） |
 | トランジスタ | 2SC1815 (NPN) |
 | 電流制限抵抗 | 18Ω (1/4W以上、3V3 → LED → 抵抗 → コレクタ) |
 | ベース抵抗 | 470Ω (1/4W、GPIO5 → ベース) |
@@ -94,7 +94,7 @@ flowchart LR
 
 ## ビルド & フラッシュ（現行プロトタイプ）
 
-> ※ 現在は ESP-Matter 移行前の単体 HTTP 雛形用手順です（ESP-Matter 移行後は `esp-matter` 環境読込および 8MB パーティション設定へ更新予定）。
+> ※ 現在は ESP-Matter 移行前の単体 HTTP 雛形用手順です（ESP-Matter 移行後は `esp-matter` 環境読込および 4MB シングルアプリ構成の `partitions.csv` 設定へ更新予定）。
 
 ```bash
 # ESP-IDF 環境を有効化 (インストール済みの場合)

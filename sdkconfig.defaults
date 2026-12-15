@@ -5,9 +5,9 @@ CONFIG_IDF_TARGET="esp32s3"
 CONFIG_WIFI_SSID="your_ssid"
 CONFIG_WIFI_PASSWORD="your_password"
 
-# ── Flash サイズ (ESP-Matter 用に 8MB 以上推奨) ────────────────
-CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
-CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+# ── Flash サイズ (ESP32-S3 Super Mini 実機確認: 4MB) ────────────
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
 # ── ログレベル ────────────────────────────────────────────────
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
