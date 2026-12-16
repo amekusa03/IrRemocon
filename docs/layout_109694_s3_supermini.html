@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>秋月 109694 × ESP32-S3 Super Mini 実装図</title>
+  <title>秋月 109694 × ESP32-S3 Super Mini 実装図 (2トランジスタ・フルパワー版)</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -124,7 +124,7 @@
       <div class="header-row">
         <div>
           <h1>秋月 109694 (AE-C5 72×47mm / 27×17穴) × ESP32-S3 Super Mini 実装図</h1>
-          <p class="sub">TX: GPIO5 (LED1基板上 + LED2延長ヘッダ / 各33Ω + 2SC1815) ・ RX: GPIO1 (PL-IRM1838B + 0.1μF)</p>
+          <p class="sub">TX: GPIO5 → [470Ω + 2SC1815 + 18Ω + LED] × 2セット (各85〜90mA) ・ RX: GPIO1 (PL-IRM1838B + 0.1μF)</p>
         </div>
         <div class="btn-group">
           <button id="btn-front" class="active-primary">部品面 (表)</button>
@@ -140,7 +140,7 @@
           <button data-net="3V3" class="net-btn">3V3</button>
           <button data-net="GPIO1" class="net-btn">GPIO1 (RX)</button>
           <button data-net="GPIO5" class="net-btn">GPIO5 (TX)</button>
-          <button data-net="COLL" class="net-btn">C / LED-</button>
+          <button data-net="COLL" class="net-btn">C1/C2 / LED-</button>
         </div>
         <div class="checks">
           <label><input id="chk-cuts" type="checkbox" checked /> パターンカット線 (赤)</label>
@@ -155,7 +155,7 @@
       </div>
       <div class="footer-info">
         <span id="hover-text">穴にマウスを乗せると座標・ピン名・ネットが表示されます</span>
-        <span>黒実線＝ジャンパー線1本のみ (19,J → 19,P) ・ 破線＝裏の銅箔残し</span>
+        <span>黒実線＝ジャンパー線2本のみ (13,J→13,P / 19,J→19,P) ・ 破線＝裏の銅箔残し</span>
       </div>
     </div>
 
@@ -164,18 +164,18 @@
         <h2>① 組み立て手順（重要）</h2>
         <ol>
           <li>「ハンダ面 (裏・左右反転)」に切り替え、<strong>赤いカット線</strong>に沿ってカッター／Pカッターで銅箔を削る。</li>
-          <li><strong>特に抵抗・LED の真下</strong>（<code>17〜21, L</code>、<code>19〜20, E〜I</code>）と ESP32 未使用ピンの周囲を確実に切る。</li>
-          <li>部品を差し込む前にテスターで <code>GND–3V3</code> 間や各ネットがショートしていないか確認。</li>
-          <li>背の低い抵抗・コンデンサ → <code>2SC1815</code>・<code>PL-IRM1838B</code> → LED / ピンヘッダ → 最後に ESP32（ソケット推奨）の順にハンダ付け。</li>
+          <li><strong>特に縦に並んだ抵抗の真下</strong>（<code>14列 E〜I</code>・<code>15列 J〜N</code>・<code>20列 E〜I</code>・<code>21列 J〜N</code>）と ESP32 未使用ピン周囲を確実にカットする。</li>
+          <li>部品を挿す前にテスターで <code>GND–3V3</code> 間や各ネットがショートしていないか確認。</li>
+          <li>抵抗（<code>470Ω ×2</code>, <code>18Ω ×2</code>）・<code>0.1μF</code> → <code>2SC1815 ×2</code>・<code>PL-IRM1838B</code> → <code>LED1</code> / <code>J1</code> → 最後に ESP32（ソケット推奨）の順にハンダ付け。</li>
         </ol>
       </div>
       <div class="card">
-        <h2>② 部品の向き・拡張メモ</h2>
+        <h2>② 部品の配置・向き（2系統とも同一配列）</h2>
         <ul>
-          <li><strong>ESP32-S3 Super Mini</strong>: 部品面を上（USB-C 左出し）、ピンは <code>Row E (3..11)</code> と <code>Row K (3..11)</code>。</li>
-          <li><strong>2SC1815</strong>: 平らな面を<strong>下 (Row Q側)</strong> に向けて <code>19=E, 20=C, 21=B</code>（<code>Row J</code>）。</li>
+          <li><strong>送信2組（GPIO5 共通駆動）</strong>: 左側 (<code>13〜15列</code>) が <strong>50cm 延長 <code>J1</code> 用</strong>、右側 (<code>19〜21列</code>) が <strong>基板上 <code>LED1</code> 用</strong>。ともに <code>470Ω</code> + <code>2SC1815</code> + <code>18Ω</code> の同一構成。</li>
+          <li><strong>2SC1815 (Q1 / Q2)</strong>: 平らな面を<strong>下 (Row Q側)</strong> に向けて <code>E, C, B</code> の順（<code>Row J</code>）。</li>
           <li><strong>PL-IRM1838B</strong>: 受光ドームを<strong>下 (Row Q側)</strong> に向けて <code>23=OUT, 24=GND, 25=VCC</code>（<code>Row G</code>）。</li>
-          <li><strong>LED 1灯のみで使う場合</strong>: <code>J1</code> と <code>33Ω #2</code> を省き、<code>33Ω #1</code> を <strong>18Ω</strong> に変更。</li>
+          <li><strong>ESP32-S3 Super Mini</strong>: 部品面を上（USB-C 左出し）、<code>Row E (3..11)</code> と <code>Row K (3..11)</code>。</li>
         </ul>
       </div>
     </div>
@@ -191,23 +191,29 @@
       '3V3': '#ef4444',
       GPIO1: '#3b82f6',
       GPIO5: '#f59e0b',
-      BASE: '#fb923c',
-      COLL: '#a855f7',
+      B1: '#fb923c',
+      B2: '#fb923c',
+      C1: '#a855f7',
+      C2: '#a855f7',
       LED1_K: '#ec4899',
       LED2_K: '#ec4899',
-      EMIT: '#14b8a6',
+      E1: '#14b8a6',
+      E2: '#14b8a6',
     };
 
     const NET_LABELS = {
       GND: 'GND',
       '3V3': '3V3 (電源)',
       GPIO1: 'GPIO1 (IR RX)',
-      GPIO5: 'GPIO5 (IR TX)',
-      BASE: '2SC1815 Base',
-      COLL: '2SC1815 Collector',
+      GPIO5: 'GPIO5 (IR TX → 470Ω #1/#2)',
+      B1: 'Q1 Base (LED1側)',
+      B2: 'Q2 Base (50cm LED2側)',
+      C1: 'Q1 Collector (LED1側)',
+      C2: 'Q2 Collector (50cm LED2側)',
       LED1_K: 'LED1 カソード (-)',
-      LED2_K: 'LED2 カソード (-)',
-      EMIT: '2SC1815 Emitter (ジャンパーでGNDへ)',
+      LED2_K: 'J1[-] 50cm LED2 カソード (-)',
+      E1: 'Q1 Emitter (ジャンパーで 19,P GNDへ)',
+      E2: 'Q2 Emitter (ジャンパーで 13,P GNDへ)',
     };
 
     const keptNets = {
@@ -215,7 +221,7 @@
         ...Array.from({ length: 23 }, (_, i) => [i + 4, R.B]),
         [4, R.C], [4, R.D], [4, R.E],
         ...Array.from({ length: 14 }, (_, i) => [26, i + 3]),
-        ...Array.from({ length: 7 }, (_, i) => [i + 19, R.P]),
+        ...Array.from({ length: 13 }, (_, i) => [i + 13, R.P]),
         ...Array.from({ length: 9 }, (_, i) => [24, i + 7]),
       ],
       '3V3': [
@@ -229,14 +235,17 @@
         ...Array.from({ length: 8 }, (_, i) => [23, i + 7]),
       ],
       GPIO5: [
-        [9, R.K],
-        ...Array.from({ length: 9 }, (_, i) => [i + 9, R.L]),
+        ...Array.from({ length: 4 }, (_, i) => [9, i + 11]),
+        ...Array.from({ length: 12 }, (_, i) => [i + 10, R.N]),
       ],
-      BASE: [[21, R.L], [21, R.K], [21, R.J]],
-      COLL: [[20, R.J], [20, R.I], [19, R.I]],
+      B1: [[21, R.J]],
+      C1: [[20, R.J], [20, R.I]],
+      E1: [[19, R.J]],
       LED1_K: [[20, R.E]],
-      LED2_K: [[18, R.E], [19, R.E]],
-      EMIT: [[19, R.J]],
+      B2: [[15, R.J]],
+      C2: [[14, R.J], [14, R.I]],
+      E2: [[13, R.J]],
+      LED2_K: [[14, R.E]],
     };
 
     const nodeOwner = new Map();
@@ -289,19 +298,22 @@
     });
 
     const compNotes = {
-      '17,12': '470Ω 左 (GPIO5)',
-      '21,12': '470Ω 右 (Base)',
-      '19,10': '2SC1815 E (エミッタ) → 黒ジャンパーで (19,P)へ',
-      '20,10': '2SC1815 C (コレクタ)',
-      '21,10': '2SC1815 B (ベース)',
-      '19,16': '黒ジャンパー終端 (GND Bus)',
+      '13,10': 'Q2 E (エミッタ) → 黒ジャンパーで (13,P) へ',
+      '14,10': 'Q2 C (コレクタ)',
+      '15,10': 'Q2 B (ベース) ← 470Ω #2 上',
+      '13,16': 'Q2 ジャンパー終端 (GND Bus)',
+      '15,14': '470Ω #2 下 (GPIO5)',
+      '14,4': 'J1 [+] 50cm延長 LED2 アノード (3V3)',
+      '14,5': 'J1 [-] 50cm延長 LED2 カソード & 18Ω #2 上',
+      '14,9': '18Ω #2 下 (Q2 Collector)',
+      '19,10': 'Q1 E (エミッタ) → 黒ジャンパーで (19,P) へ',
+      '20,10': 'Q1 C (コレクタ)',
+      '21,10': 'Q1 B (ベース) ← 470Ω #1 上',
+      '19,16': 'Q1 ジャンパー終端 (GND Bus)',
+      '21,14': '470Ω #1 下 (GPIO5)',
       '20,4': 'LED1 アノード (+ 長い足 / 3V3)',
-      '20,5': 'LED1 カソード (- 短い足) & 33Ω #1 上',
-      '20,9': '33Ω #1 下 (Collector)',
-      '18,4': 'J1 [+] 50cm延長LED2 アノード (3V3)',
-      '18,5': 'J1 [-] 50cm延長LED2 カソード',
-      '19,5': '33Ω #2 上 (LED2 カソード側)',
-      '19,9': '33Ω #2 下 (Collector)',
+      '20,5': 'LED1 カソード (- 短い足) & 18Ω #1 上',
+      '20,9': '18Ω #1 下 (Q1 Collector)',
       '23,7': 'PL-IRM1838B 1:OUT (GPIO1)',
       '24,7': 'PL-IRM1838B 2:GND',
       '25,7': 'PL-IRM1838B 3:VCC (3V3)',
@@ -319,9 +331,47 @@
 
     function netMatches(net) {
       if (state.netFilter === 'ALL') return true;
-      if (state.netFilter === 'COLL') return net === 'COLL' || net === 'LED1_K' || net === 'LED2_K';
-      if (state.netFilter === 'GPIO5') return net === 'GPIO5' || net === 'BASE';
+      if (state.netFilter === 'COLL') return ['C1', 'C2', 'LED1_K', 'LED2_K'].includes(net);
+      if (state.netFilter === 'GPIO5') return ['GPIO5', 'B1', 'B2'].includes(net);
       return net === state.netFilter;
+    }
+
+    function drawTxSet(parts, baseCol, label, isHeader) {
+      const eCol = baseCol, cCol = baseCol + 1, bCol = baseCol + 2;
+
+      // 470 ohm vertical (bCol, J..N)
+      const bx = cx(bCol), by1 = cy(R.J), by2 = cy(R.N);
+      parts.push(`<line x1="${bx}" y1="${by1}" x2="${bx}" y2="${by2}" stroke="#cbd5e1" stroke-width="2" />`);
+      parts.push(`<rect x="${bx - 8}" y="${(by1 + by2) / 2 - 22}" width="16" height="44" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
+      parts.push(`<text x="${bx}" y="${(by1 + by2) / 2 + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#1e293b" transform="rotate(-90 ${bx} ${(by1 + by2) / 2})">470Ω</text>`);
+
+      // 2SC1815 (Row J, eCol..bCol)
+      const txX1 = Math.min(cx(eCol), cx(bCol)) - 10, txX2 = Math.max(cx(eCol), cx(bCol)) + 10, txY = cy(R.J);
+      parts.push(`<rect x="${txX1}" y="${txY - 12}" width="${txX2 - txX1}" height="24" rx="4" fill="#111827" stroke="#e5e7eb" stroke-width="1.5" />`);
+      parts.push(`<text x="${(txX1 + txX2) / 2}" y="${txY + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">2SC1815</text>`);
+      parts.push(`<text x="${cx(eCol)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#2dd4bf">E</text>`);
+      parts.push(`<text x="${cx(cCol)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#c084fc">C</text>`);
+      parts.push(`<text x="${cx(bCol)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fb923c">B</text>`);
+
+      // Black jumper wire (eCol, J -> P)
+      const jx = cx(eCol);
+      parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" />`);
+      parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round" />`);
+
+      // 18 ohm vertical (cCol, E..I)
+      const cxp = cx(cCol), ry1 = cy(R.E), ry2 = cy(R.I);
+      parts.push(`<line x1="${cxp}" y1="${ry1}" x2="${cxp}" y2="${ry2}" stroke="#cbd5e1" stroke-width="2" />`);
+      parts.push(`<rect x="${cxp - 8}" y="${(ry1 + ry2) / 2 - 22}" width="16" height="44" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
+      parts.push(`<text x="${cxp}" y="${(ry1 + ry2) / 2 + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#1e293b" transform="rotate(-90 ${cxp} ${(ry1 + ry2) / 2})">18Ω</text>`);
+
+      // LED or 50cm Header (cCol, D..E)
+      if (isHeader) {
+        parts.push(`<rect x="${cxp - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="3" fill="#334155" stroke="#f472b6" stroke-width="1.8" />`);
+        parts.push(`<text x="${cxp}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#f9a8d4">${label}</text>`);
+      } else {
+        parts.push(`<rect x="${cxp - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="6" fill="#be185d" fill-opacity="0.85" stroke="#f9a8d4" stroke-width="1.5" />`);
+        parts.push(`<text x="${cxp}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#fbcfe8">${label}</text>`);
+      }
     }
 
     function render() {
@@ -400,38 +450,11 @@
           parts.push(`<text x="${cx(c)}" y="${cy(R.K) - 9}" text-anchor="middle" font-size="10" font-weight="${hi ? 700 : 400}" fill="${p === '1' ? '#60a5fa' : p === '5' ? '#fbbf24' : '#cbd5e1'}">${p}</text>`);
         });
 
-        const r470x1 = Math.min(cx(17), cx(21)), r470x2 = Math.max(cx(17), cx(21)), r470y = cy(R.L);
-        parts.push(`<line x1="${r470x1}" y1="${r470y}" x2="${r470x2}" y2="${r470y}" stroke="#cbd5e1" stroke-width="2" />`);
-        parts.push(`<rect x="${(r470x1 + r470x2) / 2 - 24}" y="${r470y - 9}" width="48" height="18" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
-        parts.push(`<text x="${(r470x1 + r470x2) / 2}" y="${r470y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#1e293b">470Ω</text>`);
+        // Two identical TX driver sets from GPIO5!
+        drawTxSet(parts, 13, 'J1(50cm)', true);
+        drawTxSet(parts, 19, 'LED1(+)', false);
 
-        const txX1 = Math.min(cx(19), cx(21)) - 10, txX2 = Math.max(cx(19), cx(21)) + 10, txY = cy(R.J);
-        parts.push(`<rect x="${txX1}" y="${txY - 12}" width="${txX2 - txX1}" height="24" rx="4" fill="#111827" stroke="#e5e7eb" stroke-width="1.5" />`);
-        parts.push(`<text x="${(txX1 + txX2) / 2}" y="${txY + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">2SC1815</text>`);
-        parts.push(`<text x="${cx(19)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#2dd4bf">E</text>`);
-        parts.push(`<text x="${cx(20)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#c084fc">C</text>`);
-        parts.push(`<text x="${cx(21)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fb923c">B</text>`);
-
-        const jx = cx(19);
-        parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" />`);
-        parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round" />`);
-
-        [19, 20].forEach((c) => {
-          const x = cx(c), yTop = cy(R.E), yBot = cy(R.I);
-          parts.push(`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#cbd5e1" stroke-width="2" />`);
-          parts.push(`<rect x="${x - 8}" y="${(yTop + yBot) / 2 - 22}" width="16" height="44" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
-          parts.push(`<text x="${x}" y="${(yTop + yBot) / 2 + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#1e293b" transform="rotate(-90 ${x} ${(yTop + yBot) / 2})">33Ω</text>`);
-        });
-
-        const l1x = cx(20);
-        parts.push(`<rect x="${l1x - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="6" fill="#be185d" fill-opacity="0.85" stroke="#f9a8d4" stroke-width="1.5" />`);
-        parts.push(`<text x="${l1x}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#fbcfe8">LED1+</text>`);
-
-        const j1x = cx(18);
-        parts.push(`<rect x="${j1x - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="3" fill="#334155" stroke="#f472b6" stroke-width="1.8" />`);
-        parts.push(`<text x="${j1x}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#f9a8d4">J1(+)</text>`);
-        parts.push(`<text x="${j1x - 12}" y="${cy(R.E) + 15}" text-anchor="middle" font-size="10" fill="#f9a8d4">50cm</text>`);
-
+        // PL-IRM1838B (Row G, cols 23,24,25)
         const rx1 = Math.min(cx(23), cx(25)) - 10, rx2 = Math.max(cx(23), cx(25)) + 10, rxy = cy(R.G);
         parts.push(`<rect x="${rx1}" y="${rxy - 12}" width="${rx2 - rx1}" height="24" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />`);
         parts.push(`<path d="M ${(rx1 + rx2) / 2 - 12} ${rxy + 12} A 12 9 0 0 0 ${(rx1 + rx2) / 2 + 12} ${rxy + 12}" fill="#0284c7" stroke="#7dd3fc" stroke-width="1.5" />`);
