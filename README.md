@@ -220,6 +220,8 @@ IrRemocon/
 ├── sdkconfig.defaults      # デフォルト設定
 ├── spec.md                 # 回路仕様書
 ├── README.md               # このファイル
+├── docs/
+│   └── layout_109694_s3_supermini.html # 秋月 109694 + ESP32-S3 Super Mini 実装図
 └── main/
     ├── CMakeLists.txt      # コンポーネント CMake
     ├── Kconfig.projbuild   # menuconfig 定義

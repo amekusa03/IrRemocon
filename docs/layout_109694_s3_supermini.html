@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>秋月 109694 × ESP32-S3 Super Mini 実装図</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: #334155;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --border: #cbd5e1;
+        --fg: #0f172a;
+        --muted: #475569;
+        --primary: #2563eb;
+        --primary-fg: #ffffff;
+        --secondary: #e2e8f0;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+    }
+    button.active-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    button.net-btn { padding: 3px 8px; }
+    button.active-net {
+      background: var(--secondary);
+      font-weight: 600;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .checks { display: flex; align-items: center; gap: 14px; }
+    label { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+    .board-scroll { overflow-x: auto; }
+    .board-wrap { min-width: 740px; }
+    .footer-info {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      font-size: 12px;
+    }
+    .grid-2 h2 { margin: 0 0 6px; font-size: 13px; }
+    .grid-2 ol, .grid-2 ul { margin: 0; padding-left: 18px; color: var(--muted); }
+    .grid-2 li { margin-bottom: 4px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--secondary);
+      padding: 1px 4px;
+      border-radius: 4px;
+      color: var(--fg);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header-row">
+        <div>
+          <h1>秋月 109694 (AE-C5 72×47mm / 27×17穴) × ESP32-S3 Super Mini 実装図</h1>
+          <p class="sub">TX: GPIO5 (LED1基板上 + LED2延長ヘッダ / 各33Ω + 2SC1815) ・ RX: GPIO1 (PL-IRM1838B + 0.1μF)</p>
+        </div>
+        <div class="btn-group">
+          <button id="btn-front" class="active-primary">部品面 (表)</button>
+          <button id="btn-back">ハンダ面 (裏・左右反転)</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="btn-group" id="net-filters">
+          <span style="color: var(--muted);">ネット強調:</span>
+          <button data-net="ALL" class="net-btn active-net">すべて</button>
+          <button data-net="GND" class="net-btn">GND</button>
+          <button data-net="3V3" class="net-btn">3V3</button>
+          <button data-net="GPIO1" class="net-btn">GPIO1 (RX)</button>
+          <button data-net="GPIO5" class="net-btn">GPIO5 (TX)</button>
+          <button data-net="COLL" class="net-btn">C / LED-</button>
+        </div>
+        <div class="checks">
+          <label><input id="chk-cuts" type="checkbox" checked /> パターンカット線 (赤)</label>
+          <label><input id="chk-parts" type="checkbox" checked /> 部品・シルク</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="board-scroll">
+        <div id="board-wrap" class="board-wrap"></div>
+      </div>
+      <div class="footer-info">
+        <span id="hover-text">穴にマウスを乗せると座標・ピン名・ネットが表示されます</span>
+        <span>黒実線＝ジャンパー線1本のみ (19,J → 19,P) ・ 破線＝裏の銅箔残し</span>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>① 組み立て手順（重要）</h2>
+        <ol>
+          <li>「ハンダ面 (裏・左右反転)」に切り替え、<strong>赤いカット線</strong>に沿ってカッター／Pカッターで銅箔を削る。</li>
+          <li><strong>特に抵抗・LED の真下</strong>（<code>17〜21, L</code>、<code>19〜20, E〜I</code>）と ESP32 未使用ピンの周囲を確実に切る。</li>
+          <li>部品を差し込む前にテスターで <code>GND–3V3</code> 間や各ネットがショートしていないか確認。</li>
+          <li>背の低い抵抗・コンデンサ → <code>2SC1815</code>・<code>PL-IRM1838B</code> → LED / ピンヘッダ → 最後に ESP32（ソケット推奨）の順にハンダ付け。</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>② 部品の向き・拡張メモ</h2>
+        <ul>
+          <li><strong>ESP32-S3 Super Mini</strong>: 部品面を上（USB-C 左出し）、ピンは <code>Row E (3..11)</code> と <code>Row K (3..11)</code>。</li>
+          <li><strong>2SC1815</strong>: 平らな面を<strong>下 (Row Q側)</strong> に向けて <code>19=E, 20=C, 21=B</code>（<code>Row J</code>）。</li>
+          <li><strong>PL-IRM1838B</strong>: 受光ドームを<strong>下 (Row Q側)</strong> に向けて <code>23=OUT, 24=GND, 25=VCC</code>（<code>Row G</code>）。</li>
+          <li><strong>LED 1灯のみで使う場合</strong>: <code>J1</code> と <code>33Ω #2</code> を省き、<code>33Ω #1</code> を <strong>18Ω</strong> に変更。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const COLS = 27, ROWS = 17;
+    const ROW_NAMES = 'ABCDEFGHIJKLMNOPQ'.split('');
+    const R = Object.fromEntries(ROW_NAMES.map((ch, i) => [ch, i + 1]));
+
+    const NET_COLORS = {
+      GND: '#22c55e',
+      '3V3': '#ef4444',
+      GPIO1: '#3b82f6',
+      GPIO5: '#f59e0b',
+      BASE: '#fb923c',
+      COLL: '#a855f7',
+      LED1_K: '#ec4899',
+      LED2_K: '#ec4899',
+      EMIT: '#14b8a6',
+    };
+
+    const NET_LABELS = {
+      GND: 'GND',
+      '3V3': '3V3 (電源)',
+      GPIO1: 'GPIO1 (IR RX)',
+      GPIO5: 'GPIO5 (IR TX)',
+      BASE: '2SC1815 Base',
+      COLL: '2SC1815 Collector',
+      LED1_K: 'LED1 カソード (-)',
+      LED2_K: 'LED2 カソード (-)',
+      EMIT: '2SC1815 Emitter (ジャンパーでGNDへ)',
+    };
+
+    const keptNets = {
+      GND: [
+        ...Array.from({ length: 23 }, (_, i) => [i + 4, R.B]),
+        [4, R.C], [4, R.D], [4, R.E],
+        ...Array.from({ length: 14 }, (_, i) => [26, i + 3]),
+        ...Array.from({ length: 7 }, (_, i) => [i + 19, R.P]),
+        ...Array.from({ length: 9 }, (_, i) => [24, i + 7]),
+      ],
+      '3V3': [
+        [5, R.E],
+        ...Array.from({ length: 21 }, (_, i) => [i + 5, R.D]),
+        ...Array.from({ length: 3 }, (_, i) => [25, i + 5]),
+      ],
+      GPIO1: [
+        ...Array.from({ length: 5 }, (_, i) => [5, i + 11]),
+        ...Array.from({ length: 18 }, (_, i) => [i + 6, R.O]),
+        ...Array.from({ length: 8 }, (_, i) => [23, i + 7]),
+      ],
+      GPIO5: [
+        [9, R.K],
+        ...Array.from({ length: 9 }, (_, i) => [i + 9, R.L]),
+      ],
+      BASE: [[21, R.L], [21, R.K], [21, R.J]],
+      COLL: [[20, R.J], [20, R.I], [19, R.I]],
+      LED1_K: [[20, R.E]],
+      LED2_K: [[18, R.E], [19, R.E]],
+      EMIT: [[19, R.J]],
+    };
+
+    const nodeOwner = new Map();
+    const key = (c, r) => `${c},${r}`;
+    for (const [net, coords] of Object.entries(keptNets)) {
+      for (const [c, r] of coords) nodeOwner.set(key(c, r), net);
+    }
+
+    const keptEdges = [];
+    const cutH = new Set();
+    const cutV = new Set();
+    for (let c = 1; c <= COLS; c++) {
+      for (let r = 1; r <= ROWS; r++) {
+        const me = nodeOwner.get(key(c, r));
+        if (c < COLS) {
+          const rt = nodeOwner.get(key(c + 1, r));
+          if (me && me === rt) keptEdges.push({ c1: c, r1: r, c2: c + 1, r2: r, net: me });
+          else if (me || rt) cutH.add(key(c, r));
+        }
+        if (r < ROWS) {
+          const dn = nodeOwner.get(key(c, r + 1));
+          if (me && me === dn) keptEdges.push({ c1: c, r1: r, c2: c, r2: r + 1, net: me });
+          else if (me || dn) cutV.add(key(c, r));
+        }
+      }
+    }
+
+    const espPinsTop = ['5V', 'GND', '3V3', '13', '12', '11', '10', '9', '8'];
+    const espPinsBot = ['TX', 'RX', '1', '2', '3', '4', '5', '6', '7'];
+    const pinDescriptions = new Map();
+    espPinsTop.forEach((name, idx) => {
+      const c = idx + 3, r = R.E;
+      pinDescriptions.set(key(c, r), `ESP32 [${name}]`);
+      if (!nodeOwner.has(key(c, r))) {
+        if (c > 1) cutH.add(key(c - 1, r));
+        if (c < COLS) cutH.add(key(c, r));
+        if (r > 1) cutV.add(key(c, r - 1));
+        if (r < ROWS) cutV.add(key(c, r));
+      }
+    });
+    espPinsBot.forEach((name, idx) => {
+      const c = idx + 3, r = R.K;
+      pinDescriptions.set(key(c, r), `ESP32 [${name}]`);
+      if (!nodeOwner.has(key(c, r))) {
+        if (c > 1) cutH.add(key(c - 1, r));
+        if (c < COLS) cutH.add(key(c, r));
+        if (r > 1) cutV.add(key(c, r - 1));
+        if (r < ROWS) cutV.add(key(c, r));
+      }
+    });
+
+    const compNotes = {
+      '17,12': '470Ω 左 (GPIO5)',
+      '21,12': '470Ω 右 (Base)',
+      '19,10': '2SC1815 E (エミッタ) → 黒ジャンパーで (19,P)へ',
+      '20,10': '2SC1815 C (コレクタ)',
+      '21,10': '2SC1815 B (ベース)',
+      '19,16': '黒ジャンパー終端 (GND Bus)',
+      '20,4': 'LED1 アノード (+ 長い足 / 3V3)',
+      '20,5': 'LED1 カソード (- 短い足) & 33Ω #1 上',
+      '20,9': '33Ω #1 下 (Collector)',
+      '18,4': 'J1 [+] 50cm延長LED2 アノード (3V3)',
+      '18,5': 'J1 [-] 50cm延長LED2 カソード',
+      '19,5': '33Ω #2 上 (LED2 カソード側)',
+      '19,9': '33Ω #2 下 (Collector)',
+      '23,7': 'PL-IRM1838B 1:OUT (GPIO1)',
+      '24,7': 'PL-IRM1838B 2:GND',
+      '25,7': 'PL-IRM1838B 3:VCC (3V3)',
+      '25,2': '0.1μF パスコン (GND)',
+      '25,4': '0.1μF パスコン (3V3)',
+    };
+
+    let state = { side: 'front', netFilter: 'ALL', showCuts: true, showParts: true };
+    const PITCH = 26, PAD_X = 46, PAD_Y = 38;
+    const W = PAD_X * 2 + (COLS - 1) * PITCH;
+    const H = PAD_Y * 2 + (ROWS - 1) * PITCH;
+    const mapCol = (c) => (state.side === 'front' ? c : (COLS + 1 - c));
+    const cx = (c) => PAD_X + (mapCol(c) - 1) * PITCH;
+    const cy = (r) => PAD_Y + (r - 1) * PITCH;
+
+    function netMatches(net) {
+      if (state.netFilter === 'ALL') return true;
+      if (state.netFilter === 'COLL') return net === 'COLL' || net === 'LED1_K' || net === 'LED2_K';
+      if (state.netFilter === 'GPIO5') return net === 'GPIO5' || net === 'BASE';
+      return net === state.netFilter;
+    }
+
+    function render() {
+      const parts = [];
+      parts.push(`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;user-select:none;" xmlns="http://www.w3.org/2000/svg">`);
+      const boardBg = state.side === 'front' ? '#1c3b2a' : '#2a2419';
+      const boardStroke = state.side === 'front' ? '#2e6b4a' : '#785a28';
+      parts.push(`<rect x="14" y="14" width="${W - 28}" height="${H - 28}" rx="8" fill="${boardBg}" stroke="${boardStroke}" stroke-width="2" />`);
+      parts.push(`<text x="${W / 2}" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#e5e7eb">${
+        state.side === 'front'
+          ? '部品面（上から見た図 / 左が Col 1・右が Col 27）'
+          : 'ハンダ面（裏・左右反転 / 左が Col 27・右が Col 1 — カットとハンダ付け用）'
+      }</text>`);
+
+      for (let c = 1; c <= COLS; c++) {
+        const x = cx(c);
+        parts.push(`<text x="${x}" y="${PAD_Y - 12}" text-anchor="middle" font-size="10" fill="#9ca3af">${c}</text>`);
+        parts.push(`<text x="${x}" y="${H - 17}" text-anchor="middle" font-size="10" fill="#9ca3af">${c}</text>`);
+      }
+      for (let r = 1; r <= ROWS; r++) {
+        const y = cy(r) + 3.5;
+        parts.push(`<text x="${PAD_X - 18}" y="${y}" text-anchor="middle" font-size="10" fill="#9ca3af">${ROW_NAMES[r - 1]}</text>`);
+        parts.push(`<text x="${W - PAD_X + 18}" y="${y}" text-anchor="middle" font-size="10" fill="#9ca3af">${ROW_NAMES[r - 1]}</text>`);
+      }
+
+      for (let c = 1; c <= COLS; c++) parts.push(`<line x1="${cx(c)}" y1="${cy(1)}" x2="${cx(c)}" y2="${cy(ROWS)}" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1" />`);
+      for (let r = 1; r <= ROWS; r++) parts.push(`<line x1="${cx(1)}" y1="${cy(r)}" x2="${cx(COLS)}" y2="${cy(r)}" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1" />`);
+
+      for (const e of keptEdges) {
+        const active = netMatches(e.net);
+        const col = NET_COLORS[e.net] || '#10b981';
+        parts.push(`<line x1="${cx(e.c1)}" y1="${cy(e.r1)}" x2="${cx(e.c2)}" y2="${cy(e.r2)}" stroke="${col}" stroke-width="${active ? 5 : 2}" stroke-linecap="round" stroke-opacity="${active ? 0.9 : 0.18}" ${state.side === 'front' ? 'stroke-dasharray="4 3"' : ''} />`);
+      }
+
+      if (state.showCuts) {
+        for (const k of cutH) {
+          const [c, r] = k.split(',').map(Number);
+          const mx = (cx(c) + cx(c + 1)) / 2, y = cy(r);
+          parts.push(`<line x1="${mx}" y1="${y - 7}" x2="${mx}" y2="${y + 7}" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />`);
+        }
+        for (const k of cutV) {
+          const [c, r] = k.split(',').map(Number);
+          const x = cx(c), my = (cy(r) + cy(r + 1)) / 2;
+          parts.push(`<line x1="${x - 7}" y1="${my}" x2="${x + 7}" y2="${my}" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" opacity="0.9" />`);
+        }
+      }
+
+      for (let c = 1; c <= COLS; c++) {
+        for (let r = 1; r <= ROWS; r++) {
+          const x = cx(c), y = cy(r), net = nodeOwner.get(key(c, r));
+          const ringColor = net && netMatches(net) ? NET_COLORS[net] : '#b45309';
+          const fill = net && netMatches(net) ? '#111827' : '#0f172a';
+          parts.push(`<circle cx="${x}" cy="${y}" r="5.3" fill="${ringColor}" opacity="${net ? 0.95 : 0.45}" />`);
+          parts.push(`<circle cx="${x}" cy="${y}" r="2.7" fill="${fill}" />`);
+        }
+      }
+
+      if (state.showParts) {
+        const op = state.side === 'front' ? 0.95 : 0.32;
+        parts.push(`<g opacity="${op}">`);
+
+        const x1 = Math.min(cx(3), cx(11)) - 10, x2 = Math.max(cx(3), cx(11)) + 10;
+        const y1 = cy(R.E) - 10, y2 = cy(R.K) + 10;
+        parts.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" rx="6" fill="#0f172a" fill-opacity="0.82" stroke="#60a5fa" stroke-width="2" />`);
+        const usbX = state.side === 'front' ? x1 - 14 : x2 - 4;
+        parts.push(`<rect x="${usbX}" y="${(y1 + y2) / 2 - 14}" width="18" height="28" rx="3" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.5" />`);
+        parts.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">ESP32-S3 Super Mini</text>`);
+        parts.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 13}" text-anchor="middle" font-size="11" fill="#93c5fd">${state.side === 'front' ? '← USB-C (左)  /  アンテナ (右) →' : '← アンテナ  /  USB-C (右) →'}</text>`);
+
+        espPinsTop.forEach((p, idx) => {
+          const c = idx + 3, hi = p === 'GND' || p === '3V3';
+          parts.push(`<text x="${cx(c)}" y="${cy(R.E) + 15}" text-anchor="middle" font-size="10" font-weight="${hi ? 700 : 400}" fill="${p === 'GND' ? '#4ade80' : p === '3V3' ? '#f87171' : '#cbd5e1'}">${p}</text>`);
+        });
+        espPinsBot.forEach((p, idx) => {
+          const c = idx + 3, hi = p === '1' || p === '5';
+          parts.push(`<text x="${cx(c)}" y="${cy(R.K) - 9}" text-anchor="middle" font-size="10" font-weight="${hi ? 700 : 400}" fill="${p === '1' ? '#60a5fa' : p === '5' ? '#fbbf24' : '#cbd5e1'}">${p}</text>`);
+        });
+
+        const r470x1 = Math.min(cx(17), cx(21)), r470x2 = Math.max(cx(17), cx(21)), r470y = cy(R.L);
+        parts.push(`<line x1="${r470x1}" y1="${r470y}" x2="${r470x2}" y2="${r470y}" stroke="#cbd5e1" stroke-width="2" />`);
+        parts.push(`<rect x="${(r470x1 + r470x2) / 2 - 24}" y="${r470y - 9}" width="48" height="18" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
+        parts.push(`<text x="${(r470x1 + r470x2) / 2}" y="${r470y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#1e293b">470Ω</text>`);
+
+        const txX1 = Math.min(cx(19), cx(21)) - 10, txX2 = Math.max(cx(19), cx(21)) + 10, txY = cy(R.J);
+        parts.push(`<rect x="${txX1}" y="${txY - 12}" width="${txX2 - txX1}" height="24" rx="4" fill="#111827" stroke="#e5e7eb" stroke-width="1.5" />`);
+        parts.push(`<text x="${(txX1 + txX2) / 2}" y="${txY + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">2SC1815</text>`);
+        parts.push(`<text x="${cx(19)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#2dd4bf">E</text>`);
+        parts.push(`<text x="${cx(20)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#c084fc">C</text>`);
+        parts.push(`<text x="${cx(21)}" y="${txY - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fb923c">B</text>`);
+
+        const jx = cx(19);
+        parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" />`);
+        parts.push(`<path d="M ${jx} ${cy(R.J) + 6} Q ${jx - 16} ${(cy(R.J) + cy(R.P)) / 2} ${jx} ${cy(R.P)}" fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round" />`);
+
+        [19, 20].forEach((c) => {
+          const x = cx(c), yTop = cy(R.E), yBot = cy(R.I);
+          parts.push(`<line x1="${x}" y1="${yTop}" x2="${x}" y2="${yBot}" stroke="#cbd5e1" stroke-width="2" />`);
+          parts.push(`<rect x="${x - 8}" y="${(yTop + yBot) / 2 - 22}" width="16" height="44" rx="4" fill="#d6b384" stroke="#78350f" stroke-width="1.5" />`);
+          parts.push(`<text x="${x}" y="${(yTop + yBot) / 2 + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#1e293b" transform="rotate(-90 ${x} ${(yTop + yBot) / 2})">33Ω</text>`);
+        });
+
+        const l1x = cx(20);
+        parts.push(`<rect x="${l1x - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="6" fill="#be185d" fill-opacity="0.85" stroke="#f9a8d4" stroke-width="1.5" />`);
+        parts.push(`<text x="${l1x}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#fbcfe8">LED1+</text>`);
+
+        const j1x = cx(18);
+        parts.push(`<rect x="${j1x - 9}" y="${cy(R.D) - 8}" width="18" height="${PITCH + 16}" rx="3" fill="#334155" stroke="#f472b6" stroke-width="1.8" />`);
+        parts.push(`<text x="${j1x}" y="${cy(R.D) - 11}" text-anchor="middle" font-size="10" font-weight="700" fill="#f9a8d4">J1(+)</text>`);
+        parts.push(`<text x="${j1x - 12}" y="${cy(R.E) + 15}" text-anchor="middle" font-size="10" fill="#f9a8d4">50cm</text>`);
+
+        const rx1 = Math.min(cx(23), cx(25)) - 10, rx2 = Math.max(cx(23), cx(25)) + 10, rxy = cy(R.G);
+        parts.push(`<rect x="${rx1}" y="${rxy - 12}" width="${rx2 - rx1}" height="24" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />`);
+        parts.push(`<path d="M ${(rx1 + rx2) / 2 - 12} ${rxy + 12} A 12 9 0 0 0 ${(rx1 + rx2) / 2 + 12} ${rxy + 12}" fill="#0284c7" stroke="#7dd3fc" stroke-width="1.5" />`);
+        parts.push(`<text x="${(rx1 + rx2) / 2}" y="${rxy + 3}" text-anchor="middle" font-size="10" font-weight="700" fill="#f8fafc">PL-IRM</text>`);
+        parts.push(`<text x="${cx(23)}" y="${rxy - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#60a5fa">OUT</text>`);
+        parts.push(`<text x="${cx(24)}" y="${rxy - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#4ade80">GND</text>`);
+        parts.push(`<text x="${cx(25)}" y="${rxy - 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#f87171">VCC</text>`);
+
+        const c1x = cx(25);
+        parts.push(`<rect x="${c1x - 8}" y="${cy(R.B) - 6}" width="16" height="${PITCH * 2 + 12}" rx="6" fill="#0ea5e9" fill-opacity="0.88" stroke="#bae6fd" stroke-width="1.5" />`);
+        parts.push(`<text x="${c1x}" y="${cy(R.C) + 3}" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff" transform="rotate(-90 ${c1x} ${cy(R.C)})">0.1μF</text>`);
+
+        parts.push(`</g>`);
+      }
+
+      for (let c = 1; c <= COLS; c++) {
+        for (let r = 1; r <= ROWS; r++) {
+          parts.push(`<circle cx="${cx(c)}" cy="${cy(r)}" r="10" fill="transparent" style="cursor:crosshair" class="hole-hit" data-c="${c}" data-r="${r}" />`);
+        }
+      }
+
+      parts.push(`</svg>`);
+      document.getElementById('board-wrap').innerHTML = parts.join('');
+
+      document.querySelectorAll('.hole-hit').forEach(el => {
+        el.addEventListener('mouseenter', () => {
+          const c = Number(el.dataset.c), r = Number(el.dataset.r), k = key(c, r);
+          const net = nodeOwner.get(k), esp = pinDescriptions.get(k), comp = compNotes[k];
+          const items = [`座標: (${c}, ${ROW_NAMES[r - 1]})`];
+          if (net) items.push(`ネット: ${NET_LABELS[net] || net}`);
+          if (esp) items.push(esp);
+          if (comp) items.push(comp);
+          if (!net && !esp && !comp) items.push('未使用ランド（周辺カットで絶縁）');
+          document.getElementById('hover-text').textContent = items.join(' ｜ ');
+        });
+      });
+    }
+
+    document.getElementById('btn-front').addEventListener('click', () => {
+      state.side = 'front';
+      document.getElementById('btn-front').className = 'active-primary';
+      document.getElementById('btn-back').className = '';
+      render();
+    });
+    document.getElementById('btn-back').addEventListener('click', () => {
+      state.side = 'back';
+      document.getElementById('btn-back').className = 'active-primary';
+      document.getElementById('btn-front').className = '';
+      render();
+    });
+    document.querySelectorAll('.net-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.netFilter = btn.dataset.net;
+        document.querySelectorAll('.net-btn').forEach(b => b.className = b === btn ? 'net-btn active-net' : 'net-btn');
+        render();
+      });
+    });
+    document.getElementById('chk-cuts').addEventListener('change', (e) => { state.showCuts = e.target.checked; render(); });
+    document.getElementById('chk-parts').addEventListener('change', (e) => { state.showParts = e.target.checked; render(); });
+
+    render();
+  </script>
+</body>
+</html>
