@@ -24,7 +24,10 @@
 #include "nvs_flash.h"
 #include "esp_netif.h"
 
+#include "driver/gpio.h"
 #include "ir_transmit.h"
+#include "ir_receive.h"
+#include "regza_codes.h"
 #include "http_server.h"
 
 /* ── WiFi 設定 ─────────────────────────────────────────────── */
@@ -85,6 +88,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
 
 static bool wifi_init_sta(void)
 {
+    if (strcmp(WIFI_SSID, "your_ssid") == 0 || strcmp(WIFI_SSID, "myssid") == 0) {
+        ESP_LOGW(TAG, "WiFi SSID is placeholder; skipping STA connect (IR test active)");
+        return false;
+    }
+
     s_wifi_event_group = xEventGroupCreate();
 
     ESP_ERROR_CHECK(esp_netif_init());
@@ -131,11 +139,94 @@ static bool wifi_init_sta(void)
     return false;
 }
 
+/* ── 実機テストタスク (RX受信表示 & BOOTボタンでTX再送信) ──── */
+
+#define TEST_BOOT_GPIO  GPIO_NUM_0
+#define TEST_MAX_PULSES 256
+
+static uint16_t s_rx_pattern[TEST_MAX_PULSES];
+static uint16_t s_last_pattern[TEST_MAX_PULSES];
+static size_t   s_last_len = 0;
+
+static void ir_hw_test_task(void *arg)
+{
+    (void)arg;
+
+    gpio_config_t btn_cfg = {
+        .pin_bit_mask = (1ULL << TEST_BOOT_GPIO),
+        .mode         = GPIO_MODE_INPUT,
+        .pull_up_en   = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type    = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&btn_cfg);
+
+    ESP_LOGI(TAG, "=======================================================");
+    ESP_LOGI(TAG, "IR Hardware Test Ready (TX=GPIO%d, RX=GPIO%d)", IR_TX_GPIO, IR_RX_GPIO);
+    ESP_LOGI(TAG, "1) Point remote at PL-IRM1838B -> prints RAW & NEC");
+    ESP_LOGI(TAG, "2) Short-press BOOT (GPIO0) -> send captured/test IR");
+    ESP_LOGI(TAG, "3) Hold BOOT (GPIO0) -> continuous 38kHz TX (camera/tester)");
+    ESP_LOGI(TAG, "=======================================================");
+
+    static const uint16_t s_cont_pattern[40] = {
+        10000, 100, 10000, 100, 10000, 100, 10000, 100, 10000, 100,
+        10000, 100, 10000, 100, 10000, 100, 10000, 100, 10000, 100,
+        10000, 100, 10000, 100, 10000, 100, 10000, 100, 10000, 100,
+        10000, 100, 10000, 100, 10000, 100, 10000, 100, 10000, 100,
+    };
+
+    bool prev_btn_pressed = false;
+    while (1) {
+        size_t len = 0;
+        if (ir_rx_receive(s_rx_pattern, TEST_MAX_PULSES, &len, 50)) {
+            memcpy(s_last_pattern, s_rx_pattern, len * sizeof(uint16_t));
+            s_last_len = len;
+
+            uint8_t addr = 0, cmd = 0;
+            if (ir_decode_nec(s_rx_pattern, len, &addr, &cmd)) {
+                ESP_LOGI(TAG, "RX (%u pulses) NEC decoded: addr=0x%02X cmd=0x%02X",
+                         (unsigned)len, addr, cmd);
+            } else {
+                ESP_LOGI(TAG, "RX (%u pulses) non-NEC / RAW frame", (unsigned)len);
+            }
+
+            printf("{\"pattern\":[");
+            for (size_t i = 0; i < len; i++) {
+                printf("%u%s", s_rx_pattern[i], (i + 1 < len) ? "," : "");
+            }
+            printf("]}\n");
+        }
+
+        bool btn_pressed = (gpio_get_level(TEST_BOOT_GPIO) == 0);
+        if (btn_pressed && !prev_btn_pressed) {
+            if (s_last_len > 0) {
+                ESP_LOGI(TAG, "BOOT pressed: re-sending captured IR (%u pulses) on GPIO%d",
+                         (unsigned)s_last_len, IR_TX_GPIO);
+                ir_send_raw(s_last_pattern, s_last_len);
+            } else {
+                ESP_LOGI(TAG, "BOOT pressed: sending test NEC (REGZA power 0x%02X/0x%02X) on GPIO%d",
+                         REGZA_ADDR, REGZA_CMD_POWER, IR_TX_GPIO);
+                ir_send_nec(REGZA_ADDR, REGZA_CMD_POWER);
+            }
+            vTaskDelay(pdMS_TO_TICKS(250)); /* チャタリング防止 & 長押し判定待ち */
+
+            if (gpio_get_level(TEST_BOOT_GPIO) == 0) {
+                ESP_LOGI(TAG, "Continuous 38kHz TX test ACTIVE on GPIO%d (release BOOT to stop)...", IR_TX_GPIO);
+                while (gpio_get_level(TEST_BOOT_GPIO) == 0) {
+                    ir_send_raw(s_cont_pattern, sizeof(s_cont_pattern) / sizeof(s_cont_pattern[0]));
+                }
+                ESP_LOGI(TAG, "Continuous 38kHz TX test stopped.");
+            }
+        }
+        prev_btn_pressed = btn_pressed;
+    }
+}
+
 /* ── app_main ─────────────────────────────────────────────── */
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "IR Remocon for REGZA starting...");
+    ESP_LOGI(TAG, "IR Remocon starting...");
 
     /* NVS 初期化 */
     esp_err_t ret = nvs_flash_init();
@@ -146,17 +237,19 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
-    /* IR 送信初期化 (IR_TX_GPIO / GPIO5) */
+    /* IR 送受信初期化 (TX=GPIO5, RX=GPIO1) */
     ir_tx_init();
+    ir_rx_init();
+
+    /* ハードウェア送受信テストタスクを即座に開始 */
+    xTaskCreate(ir_hw_test_task, "ir_hw_test", 4096, NULL, 5, NULL);
 
     /* WiFi 接続 */
     if (!wifi_init_sta()) {
-        ESP_LOGE(TAG, "Cannot connect to WiFi. Check SSID/PASS in menuconfig.");
-        /* WiFi なしでも起動を継続して IR は使えるようにする */
+        ESP_LOGW(TAG, "Running in offline IR hardware test mode (HTTP server skipped).");
+    } else {
+        /* HTTP サーバー起動 */
+        http_server_start();
+        ESP_LOGI(TAG, "Ready! Open http://<ESP32_IP>/ in your browser.");
     }
-
-    /* HTTP サーバー起動 */
-    http_server_start();
-
-    ESP_LOGI(TAG, "Ready! Open http://<ESP32_IP>/ in your browser.");
 }

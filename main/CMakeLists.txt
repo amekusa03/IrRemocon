@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "main.c"
         "ir_transmit.c"
+        "ir_receive.c"
         "http_server.c"
         "regza_codes.c"
     INCLUDE_DIRS "."

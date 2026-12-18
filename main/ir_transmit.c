@@ -7,6 +7,7 @@
  */
 
 #include "ir_transmit.h"
+#include "ir_receive.h"
 
 #include <string.h>
 #include "driver/rmt_tx.h"
@@ -15,6 +16,7 @@
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "soc/soc_caps.h"
 
 static const char *TAG = "ir_tx";
 
@@ -35,12 +37,14 @@ static void rmt_send_symbols(const rmt_symbol_word_t *syms, size_t count)
     rmt_transmit_config_t tx_cfg = {
         .loop_count = 0,
     };
+    ir_rx_set_tx_guard(true);
     ESP_ERROR_CHECK(
         rmt_transmit(s_tx_chan, s_copy_enc, syms,
                      count * sizeof(rmt_symbol_word_t), &tx_cfg)
     );
     /* 送信完了を待つ */
     ESP_ERROR_CHECK(rmt_tx_wait_all_done(s_tx_chan, portMAX_DELAY));
+    ir_rx_set_tx_guard(false);
 }
 
 /**
@@ -72,7 +76,7 @@ void ir_tx_init(void)
         .gpio_num            = IR_TX_GPIO,
         .clk_src             = RMT_CLK_SRC_DEFAULT,
         .resolution_hz       = RMT_RESOLUTION_HZ,
-        .mem_block_symbols   = 128,  /* シンボルバッファ (最大 RMT メモリ) */
+        .mem_block_symbols   = SOC_RMT_MEM_WORDS_PER_CHANNEL * 2, /* ESP32-S3: 96 */
         .trans_queue_depth   = 4,
         /* 38 kHz キャリアを有効にする */
         .flags.with_dma      = false,

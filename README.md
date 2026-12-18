@@ -67,7 +67,7 @@ flowchart LR
 [ ESP32 GPIO1] ←─────────────────────── OUT (PL-IRM1838B)
 ```
 
-> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO1`（`IR_RX_GPIO` 予定）です。  
+> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO1`（`main/ir_receive.h` の `IR_RX_GPIO`）です。  
 > ESP32-S3 では `GPIO0` がブートモード用 strapping pin（LOW でダウンロードモード）を兼ねるため、起動干渉を避けて `GPIO5`・`GPIO1` を採用しています（`GPIO3`, `GPIO19/20`, `GPIO45/46` 等も避けています）。  
 > 複数台作る場合、2台目以降の子機は受信モジュールとパスコンを省略し、送信専用構成にすることも可能です。
 
