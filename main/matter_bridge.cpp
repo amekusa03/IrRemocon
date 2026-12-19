@@ -11,6 +11,7 @@
 #include "http_server.h"
 #include "ir_storage.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <esp_err.h>
@@ -77,24 +78,45 @@ static uint32_t to_matter_device_type_id(ir_dev_type_t type)
            : ESP_MATTER_ON_OFF_PLUG_IN_UNIT_DEVICE_TYPE_ID;
 }
 
-static void set_bridged_node_label(endpoint_t *ep, const char *label)
+static void set_str_attr(cluster_t *cl, uint32_t attr_id, const char *str,
+                         attribute_t *(*creator)(cluster_t *, char *, uint16_t))
 {
-    if (!ep || !label || !label[0]) return;
-    cluster_t *cl = cluster::get(ep, BridgedDeviceBasicInformation::Id);
-    if (!cl) return;
-
+    if (!cl || !str || !str[0]) return;
     char buf[33] = {0};
-    strlcpy(buf, label, sizeof(buf));
-    /* NodeLabel 属性最大 32 バイトに安全に切り詰め */
+    strlcpy(buf, str, sizeof(buf));
     uint16_t len = (uint16_t)strlen(buf);
     if (len > 32) len = 32;
 
-    attribute_t *attr = attribute::get(cl, BridgedDeviceBasicInformation::Attributes::NodeLabel::Id);
+    attribute_t *attr = attribute::get(cl, attr_id);
+    esp_matter_attr_val_t val = esp_matter_char_str(buf, len);
     if (attr) {
-        esp_matter_attr_val_t val = esp_matter_char_str(buf, len);
         attribute::set_val(attr, &val);
-    } else {
-        cluster::bridged_device_basic_information::attribute::create_node_label(cl, buf, len);
+    } else if (creator) {
+        creator(cl, buf, len);
+    }
+}
+
+static void set_bridged_basic_info(endpoint_t *ep, const ir_device_t *dev)
+{
+    if (!ep || !dev) return;
+    cluster_t *cl = cluster::get(ep, BridgedDeviceBasicInformation::Id);
+    if (!cl) return;
+
+    const char *label = (dev->name[0]) ? dev->name : dev->dev_id;
+    set_str_attr(cl, BridgedDeviceBasicInformation::Attributes::NodeLabel::Id, label,
+                 cluster::bridged_device_basic_information::attribute::create_node_label);
+    set_str_attr(cl, BridgedDeviceBasicInformation::Attributes::ProductName::Id, label,
+                 cluster::bridged_device_basic_information::attribute::create_product_name);
+
+    char uid[33] = {0};
+    snprintf(uid, sizeof(uid), "ir-%s", dev->dev_id);
+    set_str_attr(cl, BridgedDeviceBasicInformation::Attributes::UniqueID::Id, uid,
+                 cluster::bridged_device_basic_information::attribute::create_unique_id);
+
+    attribute_t *reach = attribute::get(cl, BridgedDeviceBasicInformation::Attributes::Reachable::Id);
+    if (reach) {
+        esp_matter_attr_val_t rval = esp_matter_bool(true);
+        attribute::set_val(reach, &rval);
     }
 }
 
@@ -104,10 +126,12 @@ static esp_err_t bridge_device_type_cb(endpoint_t *ep, uint32_t device_type_id, 
     switch (device_type_id) {
     case ESP_MATTER_ON_OFF_LIGHT_DEVICE_TYPE_ID: {
         on_off_light::config_t cfg;
+        cfg.on_off_lighting.start_up_on_off = nullptr;
         return on_off_light::add(ep, &cfg);
     }
     case ESP_MATTER_ON_OFF_PLUG_IN_UNIT_DEVICE_TYPE_ID: {
         on_off_plug_in_unit::config_t cfg;
+        cfg.on_off_lighting.start_up_on_off = nullptr;
         return on_off_plug_in_unit::add(ep, &cfg);
     }
     default:
@@ -214,16 +238,18 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16
     return ESP_OK;
 }
 
-static esp_err_t create_endpoint_for_device_locked(const ir_device_t *dev)
+static esp_err_t create_endpoint_for_device(const ir_device_t *dev)
 {
     if (!s_node || s_aggregator_ep_id == 0 || !dev) return ESP_ERR_INVALID_STATE;
 
     bridge_entry_t *slot = alloc_entry_slot();
     if (!slot) return ESP_ERR_NO_MEM;
 
+    chip::DeviceLayer::PlatformMgr().LockChipStack();
     esp_matter_bridge::device_t *bdev = esp_matter_bridge::create_device(
         s_node, s_aggregator_ep_id, to_matter_device_type_id(dev->type), nullptr);
     if (!bdev) {
+        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
         return ESP_FAIL;
     }
 
@@ -232,13 +258,23 @@ static esp_err_t create_endpoint_for_device_locked(const ir_device_t *dev)
     slot->endpoint_id = ep_id;
     slot->bridge_dev = bdev;
 
-    set_bridged_node_label(bdev->endpoint, dev->name);
+    set_bridged_basic_info(bdev->endpoint, dev);
+    chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+
+    /* endpoint::enable() が Data Model 登録と PartsList 変更通知を行う (内部で ChipStackLock を取得するためロック外で呼ぶ) */
+    esp_err_t en_err = endpoint::enable(bdev->endpoint);
+    if (en_err != ESP_OK) {
+        ESP_LOGE(TAG, "endpoint::enable(%u) failed: %s", ep_id, esp_err_to_name(en_err));
+    }
+
     ir_storage_set_endpoint(dev->dev_id, ep_id);
 
+    chip::DeviceLayer::PlatformMgr().LockChipStack();
     esp_matter_attr_val_t val = esp_matter_bool(dev->power_state);
     attribute::report(ep_id, OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
+    chip::DeviceLayer::PlatformMgr().UnlockChipStack();
 
-    ESP_LOGI(TAG, "Created Bridged Endpoint %u for '%s' (%s)", ep_id, dev->dev_id, dev->name);
+    ESP_LOGI(TAG, "Created & enabled Bridged Endpoint %u for '%s' (%s)", ep_id, dev->dev_id, dev->name);
     return ESP_OK;
 }
 
@@ -250,19 +286,22 @@ static void resume_and_sync_endpoints(void)
     }
     esp_matter_bridge::get_bridged_endpoint_ids(ep_ids);
 
-    chip::DeviceLayer::PlatformMgr().LockChipStack();
-
-    /* 1) esp_matter_bridge の NVS に残っている既存 Bridged Endpoint を復元 */
+    /* 1) esp_matter_bridge の NVS に残っている既存 Bridged Endpoint を復元して有効化 */
     for (size_t i = 0; i < MAX_BRIDGED_DEVICE_COUNT; i++) {
         if (ep_ids[i] == chip::kInvalidEndpointId) continue;
 
+        chip::DeviceLayer::PlatformMgr().LockChipStack();
         esp_matter_bridge::device_t *bdev = esp_matter_bridge::resume_device(s_node, ep_ids[i], nullptr);
-        if (!bdev) continue;
+        if (!bdev) {
+            chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+            continue;
+        }
 
         const ir_device_t *dev = ir_storage_find_by_endpoint(ep_ids[i]);
         if (!dev) {
             /* ir_storage から消えている孤立 Endpoint は掃除 */
             esp_matter_bridge::remove_device(bdev);
+            chip::DeviceLayer::PlatformMgr().UnlockChipStack();
             continue;
         }
 
@@ -272,11 +311,26 @@ static void resume_and_sync_endpoints(void)
             slot->endpoint_id = ep_ids[i];
             slot->bridge_dev = bdev;
         }
-        set_bridged_node_label(bdev->endpoint, dev->name);
+        set_bridged_basic_info(bdev->endpoint, dev);
+        bool power_state = dev->power_state;
+        char dev_id_copy[16];
+        char name_copy[32];
+        strlcpy(dev_id_copy, dev->dev_id, sizeof(dev_id_copy));
+        strlcpy(name_copy, dev->name, sizeof(name_copy));
+        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
 
-        esp_matter_attr_val_t val = esp_matter_bool(dev->power_state);
+        /* resume_device() では enabled=false のままなので必ず endpoint::enable() を呼ぶ */
+        esp_err_t en_err = endpoint::enable(bdev->endpoint);
+        if (en_err != ESP_OK) {
+            ESP_LOGE(TAG, "endpoint::enable(%u) on resume failed: %s", ep_ids[i], esp_err_to_name(en_err));
+        }
+
+        chip::DeviceLayer::PlatformMgr().LockChipStack();
+        esp_matter_attr_val_t val = esp_matter_bool(power_state);
         attribute::report(ep_ids[i], OnOff::Id, OnOff::Attributes::OnOff::Id, &val);
-        ESP_LOGI(TAG, "Resumed Bridged Endpoint %u for '%s' (%s)", ep_ids[i], dev->dev_id, dev->name);
+        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+
+        ESP_LOGI(TAG, "Resumed & enabled Bridged Endpoint %u for '%s' (%s)", ep_ids[i], dev_id_copy, name_copy);
     }
 
     /* 2) ir_storage に未ブリッジのデバイスがあれば追加 */
@@ -284,11 +338,9 @@ static void resume_and_sync_endpoints(void)
     size_t count = ir_storage_get_devices(devs, IR_STORAGE_MAX_DEVICES);
     for (size_t i = 0; i < count; i++) {
         if (!find_entry_by_dev(devs[i].dev_id)) {
-            create_endpoint_for_device_locked(&devs[i]);
+            create_endpoint_for_device(&devs[i]);
         }
     }
-
-    chip::DeviceLayer::PlatformMgr().UnlockChipStack();
 }
 
 extern "C" esp_err_t matter_bridge_start(void)
@@ -343,16 +395,14 @@ extern "C" esp_err_t matter_bridge_add_device(const char *dev_id, const char *na
     const ir_device_t *saved = ir_storage_find_device(dev_id);
     if (!saved) return ESP_FAIL;
 
-    chip::DeviceLayer::PlatformMgr().LockChipStack();
     bridge_entry_t *entry = find_entry_by_dev(dev_id);
     if (entry) {
-        set_bridged_node_label(entry->bridge_dev->endpoint, saved->name);
-        err = ESP_OK;
-    } else {
-        err = create_endpoint_for_device_locked(saved);
+        chip::DeviceLayer::PlatformMgr().LockChipStack();
+        set_bridged_basic_info(entry->bridge_dev->endpoint, saved);
+        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        return ESP_OK;
     }
-    chip::DeviceLayer::PlatformMgr().UnlockChipStack();
-    return err;
+    return create_endpoint_for_device(saved);
 }
 
 extern "C" esp_err_t matter_bridge_remove_device(const char *dev_id)
