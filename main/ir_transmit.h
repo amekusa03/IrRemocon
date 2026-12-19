@@ -1,16 +1,26 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include "sdkconfig.h"
 
 /**
  * @brief IR送信モジュール (RMT使用)
  *
  * NEC / AEHA 両プロトコル対応
- * GPIO5 (IR_TX_GPIO) に 38kHz キャリアで変調して送信する
+ * IR_TX_GPIO (デフォルト GPIO5) に 38kHz キャリアで変調して送信する
  */
 
-#define IR_TX_GPIO      5          /* 赤外線LED制御GPIO */
-#define IR_CARRIER_HZ   38000      /* キャリア周波数 38kHz */
+#ifdef CONFIG_IR_TX_GPIO
+#  define IR_TX_GPIO    CONFIG_IR_TX_GPIO
+#else
+#  define IR_TX_GPIO    5
+#endif
+
+#ifdef CONFIG_IR_CARRIER_HZ
+#  define IR_CARRIER_HZ CONFIG_IR_CARRIER_HZ
+#else
+#  define IR_CARRIER_HZ 38000
+#endif
 
 /**
  * @brief RMTドライバを初期化する

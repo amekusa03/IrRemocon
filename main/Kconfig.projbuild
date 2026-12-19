@@ -1,15 +1,44 @@
 menu "IR Remocon Configuration"
 
-    config WIFI_SSID
-        string "WiFi SSID"
-        default "myssid"
+    config IR_TX_GPIO
+        int "IR TX GPIO number"
+        range 0 48
+        default 5
         help
-            接続先 WiFi アクセスポイントの SSID を入力してください。
+            赤外線送信 LED (2SC1815 ベース抵抗側) を接続する GPIO 番号。
 
-    config WIFI_PASSWORD
-        string "WiFi Password"
-        default "mypassword"
+    config IR_RX_ENABLE
+        bool "Enable IR receiver (learning & passive status sync)"
+        default y
         help
-            WiFi パスワードを入力してください。
+            受信モジュール (PL-IRM1838B 等) を使う親機は y、送信専用子機は n にします。
+
+    config IR_RX_GPIO
+        int "IR RX GPIO number"
+        depends on IR_RX_ENABLE
+        range 0 48
+        default 1
+        help
+            赤外線受信モジュール (OUT) を接続する GPIO 番号。
+
+    config IR_CARRIER_HZ
+        int "IR carrier frequency (Hz)"
+        range 30000 56000
+        default 38000
+        help
+            赤外線キャリア周波数 (一般的な家電・REGZA・照明は 38000 Hz)。
+
+    config IR_ECHO_GUARD_MS
+        int "Post-TX RX echo guard window (ms)"
+        range 50 1000
+        default 200
+        help
+            自機 IR 送信後に自己エコーを無視する保護時間 [ms]。
+
+    config IR_MDNS_HOSTNAME
+        string "mDNS hostname (.local)"
+        default "ir-remocon"
+        help
+            Web UI 用の mDNS ホスト名（複数台運用時は端末ごとに変更可能）。
 
 endmenu

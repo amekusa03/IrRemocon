@@ -11,8 +11,16 @@
  *   GET  /commands            → 利用可能コマンド一覧 (JSON)
  */
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief HTTP サーバーを起動する
  *        WiFi 接続後に一度だけ呼ぶ
  */
 void http_server_start(void);
+
+#ifdef __cplusplus
+}
+#endif

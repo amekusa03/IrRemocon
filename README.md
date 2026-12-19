@@ -1,10 +1,10 @@
 # ESP32-S3 Matter IR Bridge (Google Home 対応 / 学習リモコン)
 
-> 📌 **Status: Idea / Planning（構想・設計中）**  
-> 🤝 **Contributors Wanted!（実装してくれる方を募集中です）**
+> 📌 **Status: Working Prototype（実機動作確認済み・機能拡張中）**  
+> 🤝 **Contributors Wanted!**
 >
-> アイデアと仕様書のみ公開しています。Pull Request（コードの提案）やFork（自由な実装）を大歓迎します！  
-> ※ リポジトリ内の `main/` 以下には ESP-Matter 移行前の**初期 HTTP + RMT TX 雛形コード**を含めています。現在は **ESP-Matter Bridge 化・IR 学習・物理リモコン受信によるステータス同期** への設計刷新を進めており、タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues) で管理しています（`help wanted` / `good first issue` をご参照ください）。
+> ESP32-S3 上での **ESP-Matter Bridge (Google Home 連携 / 複数 Bridged Endpoints)**、**NEC / AEHA / RAW 赤外線学習・送信**、**物理リモコン受信によるステータス同期**、**学習用 HTTP Web UI (`http://ir-remocon.local/`)** の基本動作を実機確認済みです。  
+> さらなる機種対応・機能改善の Pull Request や Fork を大歓迎します！残タスクは [Issues](https://github.com/amekusa03/IrRemocon/issues)（`help wanted` / `good first issue`）をご覧ください。
 
 ESP32-S3 + 2SC1815 + 赤外線LED + 赤外線受信モジュールで構成する、**Google Home 対応 ESP-Matter 赤外線学習ブリッジ**プロジェクトです。  
 ESP-IDF v5.x + ESP-Matter SDK を使用します。
@@ -13,18 +13,18 @@ ESP-IDF v5.x + ESP-Matter SDK を使用します。
 
 ---
 
-## コンセプト・主な機能（構想）
+## コンセプト・主な機能
 
 1. **ESP-Matter Bridge（案A: 動的 Bridged Endpoints）で Google Home 連携**
-   - 本体を Matter Bridge（Aggregator）として動作させ、学習・登録した家電（テレビ、照明、扇風機、エアコン等）を **Bridged Device** として Google Home に公開します。
-   - 「OK Google、テレビをつけて」「照明を消して」といった音声操作・Google Home アプリからの操作で赤外線を送信します。
-2. **Matter + 学習用 HTTP Web UI の共存**
-   - 同一 Wi-Fi 上で軽量 HTTP サーバーも同時稼働させ、ブラウザからリモコン信号の学習（`PL-IRM1838B` でキャプチャ）、Bridged デバイスの作成・コマンド割当、RAW テスト送信を行えます。
+   - 本体を Matter Bridge（Aggregator）として動作させ、学習・登録した家電を **Bridged Device**（`on_off_light` / `on_off_plug_in_unit`）として Google Home に公開します。
+   - 「OK Google、照明をつけて」等の音声操作・Google Home アプリからの操作で赤外線を送信します。
+2. **Matter + 学習用 HTTP Web UI (`ir-remocon.local`) の共存**
+   - 同一 Wi-Fi 上で軽量 HTTP サーバーと mDNS エイリアス（`http://ir-remocon.local/`）を同時稼働させ、ブラウザからリモコン信号の学習（NEC / AEHA 自動デコード + RAW フォールバック）、Bridged デバイスの作成・テスト送信・削除を行えます。
 3. **物理リモコン受信による ON/OFF ステータス反転・同期**
    - 通常待機中に赤外線受信モジュールで空間の赤外線を常時待ち受けます。
-   - 学習済みデバイスの物理リモコンから ON/OFF（トグル含む）信号を受信すると、Matter 側の `OnOff` ステータスを反転・更新し、**Google Home 上の電源表示も自動同期**します（自機送信直後の自己エコーはマスクして誤反転を防止）。
+   - 学習済み・登録済みデバイスの物理リモコンから信号を受信すると、Matter 側の `OnOff` 属性を自動更新し、**Google Home 上の電源表示も同期**します（自機送信中＋送信後 200ms の自己エコーはマスクして誤反転を防止）。
 4. **複数台運用（1台学習 ＋ 他デバイスへ Wi-Fi 共有）**
-   - 受信モジュールを載せた親機（1台）で学習したデータを、JSON エクスポート／インポートで他の送信専用子機（受信回路省略可）へ Wi-Fi 経由で共有できる構成を想定しています。
+   - 受信モジュールを載せた親機（1台）で学習したデータを、JSON エクスポート／インポート（`/learned`, `/learned/import`）で他の送信専用子機（`CONFIG_IR_RX_ENABLE=n`）へ Wi-Fi 経由で共有できます。
 
 ### システム構成イメージ
 
@@ -67,13 +67,13 @@ flowchart LR
 [ ESP32 GPIO1] ←─────────────────────── OUT (PL-IRM1838B)
 ```
 
-> デフォルトの送信ピンは `GPIO5`（`main/ir_transmit.h` の `IR_TX_GPIO`）、受信ピンは `GPIO1`（`main/ir_receive.h` の `IR_RX_GPIO`）です。  
+> デフォルトの送信ピンは `GPIO5`（`CONFIG_IR_TX_GPIO`）、受信ピンは `GPIO1`（`CONFIG_IR_RX_GPIO`）です（`idf.py menuconfig` の `IR Remocon Configuration` で変更可能）。  
 > ESP32-S3 では `GPIO0` がブートモード用 strapping pin（LOW でダウンロードモード）を兼ねるため、起動干渉を避けて `GPIO5`・`GPIO1` を採用しています（`GPIO3`, `GPIO19/20`, `GPIO45/46` 等も避けています）。  
 > 複数台作る場合、2台目以降の子機は受信モジュールとパスコンを省略し、送信専用構成にすることも可能です。
 
 ---
 
-## Matter デバイス設計 & ステータス同期仕様（構想）
+## Matter デバイス設計 & ステータス同期仕様
 
 ### Bridged Endpoints（案A: Matter Bridge）
 - **Node / Root**: Matter Aggregator（Bridge）として Google Home へコミッショニング（BLE + Wi-Fi）
@@ -92,48 +92,54 @@ flowchart LR
 
 ---
 
-## ビルド & フラッシュ（現行プロトタイプ）
+## ビルド & フラッシュ・Matter ペアリング
 
-> ※ 現在は ESP-Matter 移行前の単体 HTTP 雛形用手順です（ESP-Matter 移行後は `esp-matter` 環境読込および 4MB シングルアプリ構成の `partitions.csv` 設定へ更新予定）。
+ESP-IDF v5.4 + ESP-Matter SDK 環境が必要です。4MB Flash の ESP32-S3 Super Mini 向けに OTA 無効のシングルアプリ構成（`partitions.csv` + `sdkconfig.defaults`）になっています。
 
 ```bash
-# ESP-IDF 環境を有効化 (インストール済みの場合)
+# ESP-IDF & ESP-Matter 環境を有効化
 . $HOME/esp/esp-idf/export.sh
+. $HOME/esp/esp-matter/export.sh
 
 # ターゲット設定 (ESP32-S3)
 idf.py set-target esp32s3
 
-# WiFi SSID / パスワードを設定
+# 必要に応じて GPIO / mDNS ホスト名 / RX 有効化などを調整
 idf.py menuconfig
-# → "IR Remocon Configuration" → SSID / Password を入力
+# → "IR Remocon Configuration"
 
 # ビルド & 書き込み
 idf.py build flash monitor
 ```
 
+### Google Home とのペアリング (Matter over BLE/Wi-Fi)
+
+初回起動時に BLE コミッショニングが開始されます。Google Home アプリの「デバイスを追加」→「Matter 対応デバイス」から開発用 QR コード（例: [Matter Test QR](https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT:Y.K9042C00KA0648G00)）またはシリアルログに表示されるペアリングコードで登録すると、Wi-Fi 接続・コミッショニング完了後に Web UI も同時に利用できます。  
+（`BOOT` ボタン長押し 5 秒で Factory Reset、短押しで 1 台目の登録デバイスまたはテスト NEC を送信します）
+
 ---
 
 ## HTTP API
 
-ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレスが表示されます。
+ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレスが表示され、`http://ir-remocon.local/`（または `http://<ESP32_IP>/`）でアクセスできます。
 
 ### Web UI
 
-ブラウザで `http://<ESP32_IP>/` を開くとリモコン UI が表示されます。
+ブラウザで `http://ir-remocon.local/` を開くと、Bridged デバイス管理・リモコン信号学習・学習済みコマンドのテスト送信／削除・JSON エクスポート／インポートを行えます。
 
 ### REST API
 
 | メソッド | パス | 状態 | 説明 |
 |----------|------|------|------|
-| `GET` | `/` | 実装済み(雛形) | Web UI（学習・Bridged デバイス設定 UI へ拡張予定） |
-| `POST` | `/send?dev=<id>&cmd=<name>` | 拡張予定 | 指定デバイスのコマンドを送信（`dev` 省略時は `regza` 等のデフォルト機。登録済みの `tx_ch` を自動選択） |
-| `POST` | `/send_raw` | 実装済み(雛形) | JSON で生パルス送信（複数 LED 系統時は `"tx_ch": 0/1` 等も指定予定） |
-| `GET` | `/commands` | 実装済み(雛形) | プリセットコマンド一覧 |
-| `POST` | `/learn?dev=<id>&cmd=<name>` | 構想・未実装 | 受信待機してリモコン信号を学習し、`dev`/`cmd` に紐付けて NVS へ保存 |
-| `GET` | `/learned` | 構想・未実装 | 学習済みデバイス・コマンド一覧を取得（他機同期用エクスポート含む） |
-| `POST` | `/learned/import` | 構想・未実装 | 他機で学習した JSON データを一括インポート（複数台共有用） |
-| `DELETE` | `/learned?dev=<id>&cmd=<name>` | 構想・未実装 | 指定デバイスの学習済みコマンドを削除（`cmd` 省略時はデバイスごと削除） |
-| `GET` / `POST` / `DELETE` | `/devices` | 構想・未実装 | Matter Bridged Endpoint（`dev`, 表示名, デバイス種別, `tx_ch`, ON/OFF/トグル設定）の取得・作成・削除 |
+| `GET` | `/` | 実装済み | Web UI（Bridged デバイス登録・学習・コマンド一覧・JSON 同期） |
+| `POST` | `/send?dev=<id>&cmd=<name>` | 実装済み | 指定デバイスの学習済みコマンドまたはプリセットコマンドを送信（`dev` 省略可） |
+| `POST` | `/send_raw` | 実装済み | JSON で生パルス列を送信 |
+| `GET` | `/commands` | 実装済み | プリセットコマンド一覧（REGZA 等） |
+| `POST` | `/learn?dev=<id>&cmd=<name>` | 実装済み | 受信待機してリモコン信号を学習（NEC/AEHA 自動判定 + RAW）し NVS へ保存 |
+| `GET` | `/learned` | 実装済み | 学習済みデバイス・コマンド一覧を JSON で取得（他機同期用エクスポート含む） |
+| `POST` | `/learned/import` | 実装済み | 他機で学習した JSON データを一括インポート |
+| `DELETE` | `/learned?dev=<id>&cmd=<name>` | 実装済み | 指定デバイスの学習済みコマンドを削除（`cmd` 省略時はそのデバイスの全コマンド削除） |
+| `GET` / `POST` / `DELETE` | `/devices` | 実装済み | Matter Bridged Endpoint（`dev`, `name`, `type`）の取得・作成・削除 |
 
 #### コマンド送信例（複数デバイス対応）
 
@@ -148,16 +154,16 @@ curl -X POST "http://192.168.1.100/send?dev=regza&cmd=vol_up"
 curl -X POST "http://192.168.1.100/send?dev=regza&cmd=ch3"
 ```
 
-#### デバイス登録 & 学習例（構想）
+#### デバイス登録 & 学習例
 
 ```bash
-# 1. Matter Bridged デバイスとして照明 1 を登録（例: On/Off Light, TX チャンネル 0）
-curl -X POST "http://192.168.1.100/devices" \
+# 1. Matter Bridged デバイスとして照明 1 を登録
+curl -X POST "http://ir-remocon.local/devices" \
   -H "Content-Type: application/json" \
-  -d '{"dev":"light1","name":"リビング照明1","type":"on_off_light","tx_ch":0}'
+  -d '{"dev":"light1","name":"リビング照明1","type":"on_off_light"}'
 
 # 2. 物理リモコンを受信させて light1 のトグル電源信号を学習
-curl -X POST "http://192.168.1.100/learn?dev=light1&cmd=toggle"
+curl -X POST "http://ir-remocon.local/learn?dev=light1&cmd=toggle"
 ```
 
 #### RAW 送信例 (μs 単位の mark/space 交互配列)
@@ -195,13 +201,14 @@ curl -X POST "http://192.168.1.100/send_raw" \
 
 ## コードのカスタマイズ
 
-### GPIO 変更
+### GPIO / ホスト名変更
 
-`main/ir_transmit.h` の `IR_TX_GPIO` を変更してください。
+`idf.py menuconfig` の **`IR Remocon Configuration`**（定義は `main/Kconfig.projbuild`）から変更できます。
 
-```c
-#define IR_TX_GPIO   4   // GPIO4 に変更する場合
-```
+- `IR_TX_GPIO`: 赤外線送信 GPIO（デフォルト `5`）
+- `IR_RX_ENABLE`: 赤外線受信の有効/無効（送信専用子機は `n`）
+- `IR_RX_GPIO`: 赤外線受信 GPIO（デフォルト `1`）
+- `IR_MDNS_HOSTNAME`: mDNS ホスト名（デフォルト `"ir-remocon"`）
 
 ### コマンドコード調整
 
@@ -215,21 +222,22 @@ REGZA のコードは機種によって異なります。
 
 ```
 IrRemocon/
-├── CMakeLists.txt          # プロジェクト CMake
+├── CMakeLists.txt          # プロジェクト CMake (ESP-Matter 対応)
 ├── LICENSE                 # MIT ライセンス
-├── sdkconfig.defaults      # デフォルト設定
+├── partitions.csv          # 4MB Flash シングルアプリ用パーティション構成 (OTA 無効)
+├── sdkconfig.defaults      # ESP32-S3 / Matter / 省Flash デフォルト設定
 ├── spec.md                 # 回路仕様書
 ├── README.md               # このファイル
 ├── docs/
 │   └── layout_109694_s3_supermini.html # 秋月 109694 + ESP32-S3 Super Mini 実装図
 └── main/
     ├── CMakeLists.txt      # コンポーネント CMake
-    ├── Kconfig.projbuild   # menuconfig 定義
-    ├── main.c              # エントリポイント / WiFi 初期化
-    ├── matter_bridge.h/.cpp # (予定) ESP-Matter Bridge / 動的 Bridged Endpoints
-    ├── ir_transmit.h/.c    # RMT ドライバ (NEC / AEHA / RAW)
-    ├── ir_receive.h/.c     # (予定) RMT RX 学習キャプチャ・常時待受・デコード
-    ├── ir_storage.h/.c     # (予定) 学習済み信号 & Bridged 設定の NVS 永続化
+    ├── Kconfig.projbuild   # menuconfig 定義 (GPIO / RX有無 / mDNS 等)
+    ├── main.c              # エントリポイント / RX受信タスク / BOOTボタン処理
+    ├── matter_bridge.h/.cpp # ESP-Matter Bridge / 動的 Bridged Endpoints / mDNS エイリアス
+    ├── ir_transmit.h/.c    # RMT TX ドライバ (NEC / AEHA / RAW)
+    ├── ir_receive.h/.c     # RMT RX 学習キャプチャ・常時待受・NEC/AEHA デコード
+    ├── ir_storage.h/.c     # 学習済み信号 & Bridged 設定の NVS 永続化・JSON 同期
     ├── regza_codes.h/.c    # REGZA コマンドコード定義（プリセット）
     └── http_server.h/.c    # HTTP サーバー / 学習・設定 Web UI
 ```
