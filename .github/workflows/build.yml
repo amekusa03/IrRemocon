@@ -27,7 +27,7 @@ jobs:
         run: |
           docker run --rm \
             -v "${{ github.workspace }}:/project" \
-            espressif/esp-matter:latest_idf_v5.4.1 \
+            espressif/esp-matter:release-v1.5_idf_v5.4.1 \
             bash -c "cd /project && idf.py set-target esp32s3 && idf.py build"
 
       - name: Upload firmware artifacts
