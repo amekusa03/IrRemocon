@@ -6,7 +6,6 @@
 #include "ir_storage.h"
 #include "ir_receive.h"
 #include "ir_transmit.h"
-#include "regza_codes.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -327,39 +326,30 @@ esp_err_t ir_storage_delete_cmd(const char *dev_id, const char *cmd_name)
 
 esp_err_t ir_storage_send_cmd(const char *dev_id, const char *cmd_name)
 {
-    if (!cmd_name || !cmd_name[0]) return ESP_ERR_INVALID_ARG;
-    const char *target_dev = (dev_id && dev_id[0]) ? dev_id : "regza";
+    if (!dev_id || !dev_id[0] || !cmd_name || !cmd_name[0]) return ESP_ERR_INVALID_ARG;
 
     ir_cmd_record_t copy;
     bool found = false;
     lock_take();
-    int idx = find_cmd_idx(target_dev, cmd_name);
+    int idx = find_cmd_idx(dev_id, cmd_name);
     if (idx >= 0) {
         copy = s_cmds[idx];
         found = true;
     }
     lock_give();
 
-    if (found) {
-        if (copy.proto == IR_PROTO_NEC) {
-            ir_send_nec(copy.nec_addr, copy.nec_cmd);
-        } else if (copy.proto == IR_PROTO_AEHA && copy.aeha_bits > 0) {
-            ir_send_aeha(copy.aeha_data, copy.aeha_bits);
-        } else {
-            ir_send_raw(copy.raw_pattern, copy.raw_len);
-        }
-        return ESP_OK;
+    if (!found) {
+        return ESP_ERR_NOT_FOUND;
     }
 
-    /* regza プリセットフォールバック */
-    if (strcmp(target_dev, "regza") == 0) {
-        uint8_t code = 0;
-        if (regza_find_command(cmd_name, &code)) {
-            ir_send_nec(REGZA_ADDR, code);
-            return ESP_OK;
-        }
+    if (copy.proto == IR_PROTO_NEC) {
+        ir_send_nec(copy.nec_addr, copy.nec_cmd);
+    } else if (copy.proto == IR_PROTO_AEHA && copy.aeha_bits > 0) {
+        ir_send_aeha(copy.aeha_data, copy.aeha_bits);
+    } else {
+        ir_send_raw(copy.raw_pattern, copy.raw_len);
     }
-    return ESP_ERR_NOT_FOUND;
+    return ESP_OK;
 }
 
 esp_err_t ir_storage_send_power(const char *dev_id, bool turn_on)

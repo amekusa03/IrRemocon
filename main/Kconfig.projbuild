@@ -26,7 +26,7 @@ menu "IR Remocon Configuration"
         range 30000 56000
         default 38000
         help
-            赤外線キャリア周波数 (一般的な家電・REGZA・照明は 38000 Hz)。
+            赤外線キャリア周波数 (一般的な家電・テレビ・照明は 38000 Hz)。
 
     config IR_ECHO_GUARD_MS
         int "Post-TX RX echo guard window (ms)"

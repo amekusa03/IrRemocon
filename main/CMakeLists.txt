@@ -6,7 +6,6 @@ idf_component_register(
         "ir_transmit.c"
         "ir_receive.c"
         "http_server.c"
-        "regza_codes.c"
     INCLUDE_DIRS "."
     REQUIRES
         esp_matter

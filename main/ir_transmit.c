@@ -160,8 +160,6 @@ void ir_send_nec(uint8_t address, uint8_t command)
  *   bit '1'      : mark  425 / space 1275
  *   bit '0'      : mark  425 / space  425
  *   ストップビット: mark  425
- *
- * ※ TOSHIBA REGZA は 48bit (6 バイト) が一般的
  */
 #define AEHA_LEADER_MARK   3400
 #define AEHA_LEADER_SPACE  1700

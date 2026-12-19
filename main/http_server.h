@@ -4,11 +4,15 @@
  * @brief HTTP サーバーモジュール
  *
  * エンドポイント一覧:
- *   GET  /                    → Web UI (HTML)
- *   POST /send?cmd=<name>     → REGZA NEC コマンド送信
- *   POST /send_raw            → JSON ボディで生パルス送信
- *                               {"pattern": [9000,4500,562,...]}
- *   GET  /commands            → 利用可能コマンド一覧 (JSON)
+ *   GET    /                        → Web UI (HTML)
+ *   POST   /send?dev=<id>&cmd=<c>   → 学習済みコマンド送信
+ *   POST   /send_raw                → JSON ボディで生パルス送信
+ *                                     {"pattern": [9000,4500,562,...]}
+ *   POST   /learn?dev=<id>&cmd=<c>  → リモコン学習 (NVS 保存)
+ *   GET    /learned                 → 学習済みデータ JSON エクスポート
+ *   POST   /learned/import          → 他機学習データ JSON インポート
+ *   DELETE /learned?dev=<id>&cmd=   → 学習済みコマンド削除
+ *   GET/POST/DELETE /devices        → Matter Bridged デバイス管理
  */
 
 #ifdef __cplusplus

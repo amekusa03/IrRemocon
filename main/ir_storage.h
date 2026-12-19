@@ -72,7 +72,7 @@ const ir_cmd_record_t *ir_storage_find_cmd(const char *dev_id, const char *cmd_n
 esp_err_t ir_storage_delete_cmd(const char *dev_id, const char *cmd_name);
 
 /**
- * @brief 指定デバイス・コマンドの赤外線を送信する（学習済み優先、regza はプリセットフォールバック）
+ * @brief 指定デバイスの学習済み赤外線コマンドを送信する
  */
 esp_err_t ir_storage_send_cmd(const char *dev_id, const char *cmd_name);
 

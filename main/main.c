@@ -23,7 +23,6 @@
 #include "ir_storage.h"
 #include "ir_transmit.h"
 #include "matter_bridge.h"
-#include "regza_codes.h"
 
 static const char *TAG = "main";
 
@@ -77,7 +76,7 @@ static void ir_rx_and_button_task(void *arg)
                 matter_bridge_factory_reset();
             }
         } else if (!pressed && was_pressed && !reset_triggered) {
-            /* 短押し: 先頭登録デバイスをトグル、未登録時は REGZA 電源テスト送信 */
+            /* 短押し: 先頭登録デバイスをトグル */
             ir_device_t devs[1];
             if (ir_storage_get_devices(devs, 1) > 0) {
                 bool next = !devs[0].power_state;
@@ -85,8 +84,7 @@ static void ir_rx_and_button_task(void *arg)
                 ir_storage_send_power(devs[0].dev_id, next);
                 matter_bridge_sync_state(devs[0].dev_id, next);
             } else {
-                ESP_LOGI(TAG, "BOOT short-press: test REGZA power TX on GPIO%d", IR_TX_GPIO);
-                ir_send_nec(REGZA_ADDR, REGZA_CMD_POWER);
+                ESP_LOGI(TAG, "BOOT short-press: no registered devices yet (add via Web UI)");
             }
         }
         was_pressed = pressed;

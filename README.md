@@ -79,7 +79,7 @@ flowchart LR
 - **Node / Root**: Matter Aggregator（Bridge）として Google Home へコミッショニング（BLE + Wi-Fi）
 - **Bridged Devices（学習・登録した家電ごとに動的生成）**:
   - **On/Off Plug-in Unit / On/Off Light**: 照明・扇風機・電源トグル系リモコン
-  - **Basic Video Player**: テレビ（REGZA 等）の電源・音量・チャンネル・再生制御
+  - **Basic Video Player**（将来拡張）: テレビ等の電源・音量・チャンネル制御
   - **Thermostat**（将来拡張）: エアコン等の温度・運転モード制御
 
 ### 物理リモコン受信時のステータス反転・同期フロー
@@ -115,7 +115,7 @@ idf.py build flash monitor
 ### Google Home とのペアリング (Matter over BLE/Wi-Fi)
 
 初回起動時に BLE コミッショニングが開始されます。Google Home アプリの「デバイスを追加」→「Matter 対応デバイス」から開発用 QR コード（例: [Matter Test QR](https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT:Y.K9042C00KA0648G00)）またはシリアルログに表示されるペアリングコードで登録すると、Wi-Fi 接続・コミッショニング完了後に Web UI も同時に利用できます。  
-（`BOOT` ボタン長押し 5 秒で Factory Reset、短押しで 1 台目の登録デバイスまたはテスト NEC を送信します）
+（`BOOT` ボタン長押し 5 秒で Factory Reset、短押しで 1 台目の登録デバイスをトグルします）
 
 ---
 
@@ -132,9 +132,8 @@ ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレス�
 | メソッド | パス | 状態 | 説明 |
 |----------|------|------|------|
 | `GET` | `/` | 実装済み | Web UI（Bridged デバイス登録・学習・コマンド一覧・JSON 同期） |
-| `POST` | `/send?dev=<id>&cmd=<name>` | 実装済み | 指定デバイスの学習済みコマンドまたはプリセットコマンドを送信（`dev` 省略可） |
+| `POST` | `/send?dev=<id>&cmd=<name>` | 実装済み | 指定デバイスの学習済みコマンドを送信（`dev` 省略時は先頭デバイス） |
 | `POST` | `/send_raw` | 実装済み | JSON で生パルス列を送信 |
-| `GET` | `/commands` | 実装済み | プリセットコマンド一覧（REGZA 等） |
 | `POST` | `/learn?dev=<id>&cmd=<name>` | 実装済み | 受信待機してリモコン信号を学習（NEC/AEHA 自動判定 + RAW）し NVS へ保存 |
 | `GET` | `/learned` | 実装済み | 学習済みデバイス・コマンド一覧を JSON で取得（他機同期用エクスポート含む） |
 | `POST` | `/learned/import` | 実装済み | 他機で学習した JSON データを一括インポート |
@@ -145,13 +144,8 @@ ESP32-S3 が WiFi に接続すると、シリアルモニタに IP アドレス�
 
 ```bash
 # 照明 1・照明 2（学習済みコマンド）
-curl -X POST "http://192.168.1.100/send?dev=light1&cmd=on"
-curl -X POST "http://192.168.1.100/send?dev=light2&cmd=toggle"
-
-# REGZA テレビ（プリセット / 学習済みコマンド）
-curl -X POST "http://192.168.1.100/send?dev=regza&cmd=power"
-curl -X POST "http://192.168.1.100/send?dev=regza&cmd=vol_up"
-curl -X POST "http://192.168.1.100/send?dev=regza&cmd=ch3"
+curl -X POST "http://ir-remocon.local/send?dev=light1&cmd=on"
+curl -X POST "http://ir-remocon.local/send?dev=light2&cmd=toggle"
 ```
 
 #### デバイス登録 & 学習例
@@ -169,33 +163,10 @@ curl -X POST "http://ir-remocon.local/learn?dev=light1&cmd=toggle"
 #### RAW 送信例 (μs 単位の mark/space 交互配列)
 
 ```bash
-curl -X POST "http://192.168.1.100/send_raw" \
+curl -X POST "http://ir-remocon.local/send_raw" \
   -H "Content-Type: application/json" \
   -d '{"pattern":[9000,4500,562,562,562,1687,...]}'
 ```
-
----
-
-## プリセットコマンド一覧（REGZA 向け初期定義）
-
-> ※ `light1` 等の学習済みデバイスでは `on` / `off` / `toggle` など任意のコマンド名を自由に割り当てられます。以下は現行プロトタイプに組み込み済みの REGZA 用プリセット一覧です。
-
-| コマンド名 | 機能 |
-|-----------|------|
-| `power` | 電源 ON/OFF |
-| `vol_up` / `vol_down` | 音量+ / 音量- |
-| `mute` | ミュート |
-| `ch_up` / `ch_down` | チャンネル+ / - |
-| `ch0` ～ `ch9` | チャンネル直接指定 |
-| `input` | 入力切替 |
-| `home` | ホーム画面 |
-| `up` / `down` / `left` / `right` | カーソル |
-| `enter` | 決定 |
-| `back` | 戻る |
-| `epg` | 番組表 |
-| `info` | 番組情報 |
-| `zoom` | ズーム / 画面サイズ |
-| `sleep` | スリープタイマー |
 
 ---
 
@@ -209,12 +180,6 @@ curl -X POST "http://192.168.1.100/send_raw" \
 - `IR_RX_ENABLE`: 赤外線受信の有効/無効（送信専用子機は `n`）
 - `IR_RX_GPIO`: 赤外線受信 GPIO（デフォルト `1`）
 - `IR_MDNS_HOSTNAME`: mDNS ホスト名（デフォルト `"ir-remocon"`）
-
-### コマンドコード調整
-
-REGZA のコードは機種によって異なります。  
-実機でコードが合わない場合は `main/regza_codes.h` の `REGZA_CMD_*` を修正してください。  
-学習リモコンや rtl_433 / flipper zero などで実際のパルスを取得し、`/send_raw` API で確認できます。
 
 ---
 
@@ -238,7 +203,6 @@ IrRemocon/
     ├── ir_transmit.h/.c    # RMT TX ドライバ (NEC / AEHA / RAW)
     ├── ir_receive.h/.c     # RMT RX 学習キャプチャ・常時待受・NEC/AEHA デコード
     ├── ir_storage.h/.c     # 学習済み信号 & Bridged 設定の NVS 永続化・JSON 同期
-    ├── regza_codes.h/.c    # REGZA コマンドコード定義（プリセット）
     └── http_server.h/.c    # HTTP サーバー / 学習・設定 Web UI
 ```
 

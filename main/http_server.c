@@ -4,9 +4,8 @@
  *
  * エンドポイント:
  *   GET    /                        Web UI
- *   POST   /send?dev=<id>&cmd=<c>   コマンド送信 (dev省略時は regza)
+ *   POST   /send?dev=<id>&cmd=<c>   学習済みコマンド送信
  *   POST   /send_raw                JSON {"pattern":[...]} で RAW 送信
- *   GET    /commands                REGZA プリセットコマンド一覧 JSON
  *   POST   /learn?dev=<id>&cmd=<c>  リモコン学習 (10秒待機 → NVS 保存)
  *   GET    /learned                 学習済みデータ JSON エクスポート
  *   POST   /learned/import          他機学習データ JSON インポート
@@ -21,7 +20,6 @@
 #include "ir_storage.h"
 #include "ir_transmit.h"
 #include "matter_bridge.h"
-#include "regza_codes.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,14 +69,6 @@ static const char *WEBUI_HTML =
 "<button class='btn' onclick='learn()'>10秒学習開始</button>"
 "</div>"
 "<div id='cmdList' style='margin-top:8px'></div></div>"
-"<div class='card'><h2>REGZA プリセット送信</h2><div class='grid'>"
-"<button class='btn warn' onclick=\"sendCmd('regza','power')\">電源</button>"
-"<button class='btn sec' onclick=\"sendCmd('regza','vol_up')\">音量+</button>"
-"<button class='btn sec' onclick=\"sendCmd('regza','ch_up')\">CH ▲</button>"
-"<button class='btn sec' onclick=\"sendCmd('regza','input')\">入力</button>"
-"<button class='btn sec' onclick=\"sendCmd('regza','vol_down')\">音量-</button>"
-"<button class='btn sec' onclick=\"sendCmd('regza','ch_down')\">CH ▼</button>"
-"</div></div>"
 "<div class='card'><h2>他デバイス共有 (Export / Import)</h2>"
 "<div class='row'><button class='btn sec' onclick='exportJson()'>エクスポート</button>"
 "<button class='btn sec' onclick='importJson()'>インポート</button></div>"
@@ -155,8 +145,16 @@ static esp_err_t send_post_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    char dev_id[16] = "regza";
-    httpd_query_key_value(qbuf, "dev", dev_id, sizeof(dev_id));
+    char dev_id[16] = {0};
+    if (httpd_query_key_value(qbuf, "dev", dev_id, sizeof(dev_id)) != ESP_OK || !dev_id[0]) {
+        ir_device_t first[1];
+        if (ir_storage_get_devices(first, 1) > 0) {
+            strlcpy(dev_id, first[0].dev_id, sizeof(dev_id));
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing 'dev' param");
+            return ESP_FAIL;
+        }
+    }
 
     char cmd_name[24] = {0};
     if (httpd_query_key_value(qbuf, "cmd", cmd_name, sizeof(cmd_name)) != ESP_OK) {
@@ -227,22 +225,6 @@ static esp_err_t send_raw_post_handler(httpd_req_t *req)
 
     httpd_resp_set_type(req, "text/plain");
     httpd_resp_send(req, "OK: raw sent", HTTPD_RESP_USE_STRLEN);
-    return ESP_OK;
-}
-
-static esp_err_t commands_get_handler(httpd_req_t *req)
-{
-    const char *json =
-        "{\"commands\":["
-        "\"power\",\"vol_up\",\"vol_down\",\"mute\","
-        "\"ch_up\",\"ch_down\",\"input\","
-        "\"home\",\"menu\",\"up\",\"down\",\"left\",\"right\",\"enter\",\"back\","
-        "\"ch0\",\"ch1\",\"ch2\",\"ch3\",\"ch4\","
-        "\"ch5\",\"ch6\",\"ch7\",\"ch8\",\"ch9\","
-        "\"sleep\",\"zoom\",\"info\",\"epg\""
-        "]}";
-    httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }
 
@@ -448,7 +430,6 @@ void http_server_start(void)
         { .uri = "/",               .method = HTTP_GET,    .handler = root_get_handler           },
         { .uri = "/send",           .method = HTTP_POST,   .handler = send_post_handler          },
         { .uri = "/send_raw",       .method = HTTP_POST,   .handler = send_raw_post_handler      },
-        { .uri = "/commands",       .method = HTTP_GET,    .handler = commands_get_handler       },
         { .uri = "/learn",          .method = HTTP_POST,   .handler = learn_post_handler         },
         { .uri = "/learned",        .method = HTTP_GET,    .handler = learned_get_handler        },
         { .uri = "/learned/import", .method = HTTP_POST,   .handler = learned_import_post_handler},
