@@ -29,21 +29,31 @@ static rmt_encoder_handle_t s_copy_enc  = NULL;   /* raw symbol 送信用 */
 
 /* ── 内部ユーティリティ ──────────────────────────────────────── */
 
+#define IR_TX_REPEAT_COUNT  3
+#define IR_TX_REPEAT_GAP_MS 25
+
 /**
- * @brief RMT シンボルの配列を送信する
+ * @brief RMT シンボルの配列を送信する (repeat_count 回連送)
  */
-static void rmt_send_symbols(const rmt_symbol_word_t *syms, size_t count)
+static void rmt_send_symbols(const rmt_symbol_word_t *syms, size_t count,
+                             int repeat_count, uint32_t gap_ms)
 {
+    if (repeat_count < 1) repeat_count = 1;
     rmt_transmit_config_t tx_cfg = {
         .loop_count = 0,
     };
     ir_rx_set_tx_guard(true);
-    ESP_ERROR_CHECK(
-        rmt_transmit(s_tx_chan, s_copy_enc, syms,
-                     count * sizeof(rmt_symbol_word_t), &tx_cfg)
-    );
-    /* 送信完了を待つ */
-    ESP_ERROR_CHECK(rmt_tx_wait_all_done(s_tx_chan, portMAX_DELAY));
+    for (int i = 0; i < repeat_count; i++) {
+        ESP_ERROR_CHECK(
+            rmt_transmit(s_tx_chan, s_copy_enc, syms,
+                         count * sizeof(rmt_symbol_word_t), &tx_cfg)
+        );
+        /* 送信完了を待つ */
+        ESP_ERROR_CHECK(rmt_tx_wait_all_done(s_tx_chan, portMAX_DELAY));
+        if (i + 1 < repeat_count && gap_ms > 0) {
+            vTaskDelay(pdMS_TO_TICKS(gap_ms));
+        }
+    }
     ir_rx_set_tx_guard(false);
 }
 
@@ -150,7 +160,7 @@ void ir_send_nec(uint8_t address, uint8_t command)
     idx++;
 
     ESP_LOGI(TAG, "NEC send: addr=0x%02X cmd=0x%02X", address, command);
-    rmt_send_symbols(syms, idx);
+    rmt_send_symbols(syms, idx, 1, 0);
 }
 
 /* ── AEHA プロトコル ─────────────────────────────────────────── */
@@ -199,8 +209,8 @@ void ir_send_aeha(const uint8_t *data, size_t len_bits)
     syms[idx].duration1 = 0;
     idx++;
 
-    ESP_LOGI(TAG, "AEHA send: %u bits", (unsigned)len_bits);
-    rmt_send_symbols(syms, idx);
+    ESP_LOGI(TAG, "AEHA send: %u bits (x%d)", (unsigned)len_bits, IR_TX_REPEAT_COUNT);
+    rmt_send_symbols(syms, idx, IR_TX_REPEAT_COUNT, IR_TX_REPEAT_GAP_MS);
 }
 
 /* ── RAW 送信 ───────────────────────────────────────────────── */
@@ -234,6 +244,6 @@ void ir_send_raw(const uint16_t *pattern, size_t len)
         idx++;
     }
 
-    ESP_LOGI(TAG, "RAW send: %u symbols", (unsigned)idx);
-    rmt_send_symbols(syms, idx);
+    ESP_LOGI(TAG, "RAW send: %u symbols (x%d)", (unsigned)idx, IR_TX_REPEAT_COUNT);
+    rmt_send_symbols(syms, idx, IR_TX_REPEAT_COUNT, IR_TX_REPEAT_GAP_MS);
 }
