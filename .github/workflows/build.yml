@@ -1,0 +1,43 @@
+name: ESP32-S3 Matter IR Bridge CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (esp32s3 / ESP-Matter)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Free disk space for ESP-Matter container
+        run: |
+          sudo rm -rf /usr/share/dotnet "$AGENT_TOOLSDIRECTORY" /opt/ghc /usr/local/lib/android
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build firmware with ESP-Matter Docker image
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/project" \
+            -w /project \
+            espressif/esp-matter:latest_idf_v5.4.1 \
+            bash -c "idf.py set-target esp32s3 && idf.py build"
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ir-remocon-esp32s3
+          path: |
+            build/ir_remocon.bin
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+          if-no-files-found: error
+          retention-days: 14
