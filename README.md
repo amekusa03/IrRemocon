@@ -54,6 +54,7 @@ flowchart LR
 
 ### 回路
 
+
 ```
 [送信側]
 [ ESP32 3V3 ] ────────── [赤外線LED(+)] → [18Ω] → C(2SC1815)
@@ -194,7 +195,8 @@ IrRemocon/
 ├── spec.md                 # 回路仕様書
 ├── README.md               # このファイル
 ├── docs/
-│   └── layout_109694_s3_supermini.html # 秋月 109694 + ESP32-S3 Super Mini 実装図
+│   ├── layout_109694_s3_supermini.html         # 実装図【旧: 3.3V / LED 2個版】
+│   └── layout_109694_s3_supermini_5v_4led.html # 実装図【新: USB 5V / LED 4個版】
 └── main/
     ├── CMakeLists.txt      # コンポーネント CMake
     ├── Kconfig.projbuild   # menuconfig 定義 (GPIO / RX有無 / mDNS 等)

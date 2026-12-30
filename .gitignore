@@ -12,3 +12,4 @@ dependencies.lock
 *.swo
 *~
 .DS_Store
+mydata
